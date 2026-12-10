@@ -1,0 +1,17 @@
+import { apiGet, apiPost } from '../../../core/network/apiClient';
+import {
+  OpenStorePayload,
+  SellerDashboardData,
+  StoreModel,
+  StoreProfileData,
+} from './storeTypes';
+
+export const storeApi = {
+  fetchMyDashboard: () => apiGet<SellerDashboardData>('/stores/me/dashboard'),
+
+  fetchStoreProfile: (storeId: string) =>
+    apiGet<StoreProfileData>(`/stores/${storeId}`),
+
+  openStore: (payload: OpenStorePayload) =>
+    apiPost<StoreModel>('/stores', payload),
+};

@@ -1,0 +1,33 @@
+export interface PriorityBanner {
+  id: string;
+  store_id: string;
+  store_name: string;
+  title: string;
+  banner_url: string;
+  target_product_id: string | null;
+}
+
+export interface CategoryItem {
+  id: string;
+  name: string;
+}
+
+export interface ProductItem {
+  id: string;
+  store_id: string;
+  store_name: string;
+  store_logo: string | null;
+  category_id: string;
+  title: string;
+  description: string;
+  price: number;
+  file_format: string;
+  file_size_mb: number;
+  preview_urls: string[];
+}
+
+export interface HomeFeed {
+  banners: PriorityBanner[];
+  categories: CategoryItem[];
+  products: ProductItem[];
+}

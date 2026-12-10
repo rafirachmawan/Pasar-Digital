@@ -1,0 +1,136 @@
+import React from 'react';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { Colors, Radius, Shadows, Spacing, Typography } from '../theme';
+import { formatRupiah } from '../utils/formatters';
+import { FormatBadge } from './FormatBadge';
+
+interface ProductCardProps {
+  title: string;
+  storeName: string;
+  price: number;
+  fileFormat: string;
+  imageUrl?: string;
+  onPress: () => void;
+}
+
+export function ProductCard({
+  title,
+  storeName,
+  price,
+  fileFormat,
+  imageUrl,
+  onPress,
+}: ProductCardProps) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
+    >
+      <View style={styles.previewWrap}>
+        {imageUrl ? (
+          <Image source={{ uri: imageUrl }} style={styles.preview} resizeMode="cover" />
+        ) : (
+          <Ionicons
+            name="document-text-outline"
+            size={32}
+            color={Colors.textSecondary}
+          />
+        )}
+        <View style={styles.badgeOverlay}>
+          <FormatBadge format={fileFormat} />
+        </View>
+      </View>
+
+      <View style={styles.body}>
+        <Text style={styles.title} numberOfLines={2}>
+          {title}
+        </Text>
+        <Text style={styles.store} numberOfLines={1}>
+          {storeName}
+        </Text>
+
+        <View style={styles.footerRow}>
+          <Text style={styles.price} numberOfLines={1}>
+            {formatRupiah(price)}
+          </Text>
+          <View style={styles.addCircle}>
+            <Ionicons name="add" size={18} color="#FFFFFF" />
+          </View>
+        </View>
+      </View>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    flex: 1,
+    backgroundColor: Colors.background,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    overflow: 'hidden',
+    ...Shadows.soft,
+  },
+  cardPressed: {
+    opacity: 0.92,
+  },
+  previewWrap: {
+    aspectRatio: 16 / 10,
+    backgroundColor: Colors.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    margin: Spacing.sm,
+    borderRadius: Radius.md,
+    overflow: 'hidden',
+  },
+  preview: {
+    width: '100%',
+    height: '100%',
+  },
+  badgeOverlay: {
+    position: 'absolute',
+    left: Spacing.xs,
+    top: Spacing.xs,
+  },
+  body: {
+    flex: 1,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.md,
+    paddingTop: 2,
+    gap: 3,
+  },
+  title: {
+    ...Typography.bodyMedium,
+    fontSize: 13,
+    lineHeight: 18,
+    minHeight: 36,
+  },
+  store: {
+    ...Typography.caption,
+    fontSize: 11,
+  },
+  footerRow: {
+    marginTop: 'auto',
+    paddingTop: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.xs,
+  },
+  price: {
+    ...Typography.headingMedium,
+    fontSize: 14,
+    color: Colors.textPrimary,
+    flex: 1,
+  },
+  addCircle: {
+    width: 30,
+    height: 30,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.textPrimary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+});

@@ -1,0 +1,35 @@
+# Dependencies
+**/node_modules/
+
+# Environment variables & secrets (jangan pernah push ke GitHub)
+.env
+**/.env
+.env.local
+**/.env.local
+.env.*.local
+**/.env.*.local
+
+# Neon local link
+**/.neon/
+
+# Expo & React Native
+**/.expo/
+**/web-build/
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.*
+
+# Build outputs
+**/dist/
+**/build/
+
+# Logs & OS
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
