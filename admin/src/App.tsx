@@ -71,7 +71,7 @@ export function App() {
           </div>
           <div>
             <div className="brand-title">Super Admin</div>
-            <div className="brand-sub">Pasar Digital</div>
+            <div className="brand-sub">Digimart</div>
           </div>
         </div>
 

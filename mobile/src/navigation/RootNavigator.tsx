@@ -1,15 +1,23 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { AppConfig } from '../core/config/appConfig';
 import { Colors } from '../core/theme';
+import {
+  AppVersionInfo,
+  appVersionApi,
+} from '../features/app_version/api/appVersionApi';
+import { AppUpdateModal } from '../features/app_version/components/AppUpdateModal';
 import { useAuthStore } from '../features/auth/hooks/useAuthStore';
 import { LoginScreen } from '../features/auth/screens/LoginScreen';
 import { ProfileScreen } from '../features/auth/screens/ProfileScreen';
+import { WelcomeScreen } from '../features/auth/screens/WelcomeScreen';
 import { CheckoutScreen } from '../features/checkout/screens/CheckoutScreen';
 import { ProductItem } from '../features/home/api/homeTypes';
 import { HomeScreen } from '../features/home/screens/HomeScreen';
 import { LibraryScreen } from '../features/library/screens/LibraryScreen';
+import { OrderHistoryScreen } from '../features/orders/screens/OrderHistoryScreen';
 import { PriorityPromoScreen } from '../features/priority_promo/screens/PriorityPromoScreen';
 import { ProductDetailScreen } from '../features/product/screens/ProductDetailScreen';
 import { UploadProductScreen } from '../features/product/screens/UploadProductScreen';
@@ -21,6 +29,7 @@ import { FloatingTabBar } from './FloatingTabBar';
 
 export type RootStackParamList = {
   MainTabs: undefined;
+  Login: undefined;
   ProductDetail: { productId: string };
   Checkout: { product: ProductItem };
   StoreProfile: { storeId: string };
@@ -29,6 +38,7 @@ export type RootStackParamList = {
   UploadProduct: undefined;
   Wallet: undefined;
   PriorityPromo: undefined;
+  OrderHistory: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -48,11 +58,45 @@ function MainTabs() {
 }
 
 export function RootNavigator() {
-  const user = useAuthStore((state) => state.user);
+  const { user, hasEnteredApp, enterAsGuest } = useAuthStore();
+  const [showAuthFromWelcome, setShowAuthFromWelcome] = useState(false);
+  const [pendingUpdate, setPendingUpdate] = useState<AppVersionInfo | null>(
+    null
+  );
+
+  useEffect(() => {
+    appVersionApi
+      .checkVersion()
+      .then((info) => {
+        if (info.version_code > AppConfig.currentVersionCode) {
+          setPendingUpdate(info);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  if (!hasEnteredApp && !user) {
+    if (showAuthFromWelcome) {
+      return (
+        <LoginScreen
+          onSuccess={() => {
+            setShowAuthFromWelcome(false);
+          }}
+        />
+      );
+    }
+    return (
+      <WelcomeScreen
+        onPressSignIn={() => {
+          setShowAuthFromWelcome(true);
+        }}
+      />
+    );
+  }
 
   return (
-    <NavigationContainer>
-      {user ? (
+    <>
+      <NavigationContainer>
         <Stack.Navigator
           screenOptions={{
             headerStyle: { backgroundColor: Colors.surface },
@@ -70,6 +114,26 @@ export function RootNavigator() {
             component={MainTabs}
             options={{ headerShown: false }}
           />
+          <Stack.Screen
+            name="Login"
+            options={{ headerShown: false }}
+          >
+            {({ navigation }) => (
+              <LoginScreen
+                onBack={
+                  navigation.canGoBack() ? () => navigation.goBack() : undefined
+                }
+                onSuccess={() => {
+                  enterAsGuest();
+                  if (navigation.canGoBack()) {
+                    navigation.goBack();
+                  } else {
+                    navigation.navigate('MainTabs');
+                  }
+                }}
+              />
+            )}
+          </Stack.Screen>
           <Stack.Screen
             name="ProductDetail"
             component={ProductDetailScreen}
@@ -110,10 +174,18 @@ export function RootNavigator() {
             component={PriorityPromoScreen}
             options={{ title: 'Toko Prioritas' }}
           />
+          <Stack.Screen
+            name="OrderHistory"
+            component={OrderHistoryScreen}
+            options={{ title: 'Riwayat Pesanan' }}
+          />
         </Stack.Navigator>
-      ) : (
-        <LoginScreen />
-      )}
-    </NavigationContainer>
+      </NavigationContainer>
+
+      <AppUpdateModal
+        version={pendingUpdate}
+        onDismiss={() => setPendingUpdate(null)}
+      />
+    </>
   );
 }

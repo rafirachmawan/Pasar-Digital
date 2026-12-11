@@ -12,7 +12,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '../theme';
 interface AppButtonProps {
   label: string;
   onPress: () => void;
-  variant?: 'primary' | 'outlined';
+  variant?: 'primary' | 'outlined' | 'glass';
   isLoading?: boolean;
   disabled?: boolean;
   iconName?: keyof typeof Ionicons.glyphMap;
@@ -27,7 +27,9 @@ export function AppButton({
   iconName,
 }: AppButtonProps) {
   const isOutlined = variant === 'outlined';
+  const isGlass = variant === 'glass';
   const isDisabled = disabled || isLoading;
+  const contentColor = isOutlined ? Colors.primary : Colors.onPrimary;
 
   return (
     <Pressable
@@ -35,33 +37,34 @@ export function AppButton({
       disabled={isDisabled}
       style={({ pressed }) => [
         styles.base,
-        isOutlined ? styles.outlined : styles.primary,
-        pressed && !isDisabled && (isOutlined ? styles.outlinedPressed : styles.primaryPressed),
+        isOutlined
+          ? styles.outlined
+          : isGlass
+            ? styles.glass
+            : styles.primary,
+        pressed &&
+          !isDisabled &&
+          (isOutlined
+            ? styles.outlinedPressed
+            : isGlass
+              ? styles.glassPressed
+              : styles.primaryPressed),
         isDisabled && styles.disabled,
       ]}
     >
       {isLoading ? (
-        <ActivityIndicator
-          size="small"
-          color={isOutlined ? Colors.primary : Colors.onPrimary}
-        />
+        <ActivityIndicator size="small" color={contentColor} />
       ) : (
         <View style={styles.content}>
           {iconName ? (
             <Ionicons
               name={iconName}
               size={18}
-              color={isOutlined ? Colors.primary : Colors.onPrimary}
+              color={contentColor}
               style={styles.icon}
             />
           ) : null}
-          <Text
-            style={[
-              styles.label,
-              { color: isOutlined ? Colors.primary : Colors.onPrimary },
-            ]}
-            numberOfLines={1}
-          >
+          <Text style={[styles.label, { color: contentColor }]} numberOfLines={1}>
             {label}
           </Text>
         </View>
@@ -93,6 +96,14 @@ const styles = StyleSheet.create({
   },
   outlinedPressed: {
     backgroundColor: Colors.surfaceSubtle,
+  },
+  glass: {
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.28)',
+  },
+  glassPressed: {
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
   },
   disabled: {
     opacity: 0.6,

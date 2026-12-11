@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -11,6 +12,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { AppTextField } from '../../../core/components/AppTextField';
@@ -36,9 +40,62 @@ export function UploadProductScreen() {
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('pdf');
   const [fileFormat, setFileFormat] = useState('PDF');
+  const [selectedFile, setSelectedFile] = useState<{
+    name: string;
+    sizeMb: number;
+    mime?: string;
+    base64?: string;
+  } | null>(null);
+  const [previewUri, setPreviewUri] = useState<string | null>(null);
+  const [previewBase64, setPreviewBase64] = useState<string | undefined>();
   const [descFocused, setDescFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handlePickDocument = async () => {
+    setError(null);
+    const res = await DocumentPicker.getDocumentAsync({
+      copyToCacheDirectory: true,
+    });
+    if (res.canceled || !res.assets[0]) return;
+
+    const asset = res.assets[0];
+    const sizeMb = Number(((asset.size ?? 0) / (1024 * 1024)).toFixed(2));
+    if (sizeMb > AppConfig.maxUploadSizeMb) {
+      setError(`Ukuran file melebihi batas ${AppConfig.maxUploadSizeMb}MB.`);
+      return;
+    }
+
+    const ext = asset.name.split('.').pop()?.toUpperCase();
+    if (ext && FORMATS.includes(ext)) {
+      setFileFormat(ext);
+    }
+
+    let base64: string | undefined;
+    if (Platform.OS !== 'web' && asset.uri) {
+      base64 = await FileSystem.readAsStringAsync(asset.uri, {
+        encoding: FileSystem.EncodingType.Base64,
+      });
+    }
+
+    setSelectedFile({
+      name: asset.name,
+      sizeMb: Math.max(0.1, sizeMb),
+      mime: asset.mimeType,
+      base64,
+    });
+  };
+
+  const handlePickPreview = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+      base64: true,
+    });
+    if (res.canceled || !res.assets[0]) return;
+    setPreviewUri(res.assets[0].uri);
+    setPreviewBase64(res.assets[0].base64 ?? undefined);
+  };
 
   const handleSubmit = async () => {
     const numericPrice = Number(price.replace(/[^0-9]/g, ''));
@@ -56,6 +113,10 @@ export function UploadProductScreen() {
         price: numericPrice,
         category_id: categoryId,
         file_format: fileFormat,
+        file_size_mb: selectedFile?.sizeMb,
+        file_base64: selectedFile?.base64,
+        file_mime: selectedFile?.mime,
+        preview_base64: previewBase64,
       });
       navigation.goBack();
     } catch (err) {
@@ -77,7 +138,6 @@ export function UploadProductScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.innerMaxWidth}>
-            {/* Bagian 1: Informasi Dasar */}
             <View style={styles.sectionCard}>
               <Text style={styles.sectionTitle}>Informasi Dasar</Text>
               <AppTextField
@@ -97,7 +157,50 @@ export function UploadProductScreen() {
               />
             </View>
 
-            {/* Bagian 2: Kategori & Format File */}
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>File & Gambar Preview</Text>
+
+              <Pressable onPress={handlePickDocument} style={styles.pickerBox}>
+                <Ionicons
+                  name="document-attach-outline"
+                  size={22}
+                  color={Colors.primary}
+                />
+                <View style={styles.pickerTextWrap}>
+                  <Text style={styles.pickerTitle} numberOfLines={1}>
+                    {selectedFile
+                      ? selectedFile.name
+                      : 'Pilih File Produk (PDF, .apk, script, .zip)'}
+                  </Text>
+                  <Text style={styles.pickerSub}>
+                    {selectedFile
+                      ? `${selectedFile.sizeMb} MB • Siap diunggah ke Neon Storage`
+                      : `Maksimal ${AppConfig.maxUploadSizeMb}MB`}
+                  </Text>
+                </View>
+              </Pressable>
+
+              <Pressable onPress={handlePickPreview} style={styles.pickerBox}>
+                {previewUri ? (
+                  <Image source={{ uri: previewUri }} style={styles.previewThumb} />
+                ) : (
+                  <Ionicons
+                    name="image-outline"
+                    size={22}
+                    color={Colors.primary}
+                  />
+                )}
+                <View style={styles.pickerTextWrap}>
+                  <Text style={styles.pickerTitle}>
+                    {previewUri ? 'Gambar Preview Dipilih' : 'Pilih Gambar Preview'}
+                  </Text>
+                  <Text style={styles.pickerSub}>
+                    Ketuk untuk memilih gambar sampul dari galeri HP
+                  </Text>
+                </View>
+              </Pressable>
+            </View>
+
             <View style={styles.sectionCard}>
               <Text style={styles.sectionTitle}>Kategori & Format File</Text>
 
@@ -150,20 +253,8 @@ export function UploadProductScreen() {
                   })}
                 </View>
               </View>
-
-              <View style={styles.infoStrip}>
-                <Ionicons
-                  name="cloud-upload-outline"
-                  size={18}
-                  color={Colors.primary}
-                />
-                <Text style={styles.infoText}>
-                  Maksimal ukuran file {AppConfig.maxUploadSizeMb}MB • Disimpan aman di R2/S3.
-                </Text>
-              </View>
             </View>
 
-            {/* Bagian 3: Deskripsi Produk (Rounded-16 Box, bukan pill) */}
             <View style={styles.sectionCard}>
               <Text style={styles.sectionTitle}>Deskripsi Produk</Text>
               <TextInput
@@ -233,6 +324,33 @@ const styles = StyleSheet.create({
     ...Typography.headingMedium,
     fontSize: 15,
   },
+  pickerBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    backgroundColor: Colors.primaryLight,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    padding: Spacing.md,
+  },
+  previewThumb: {
+    width: 40,
+    height: 40,
+    borderRadius: Radius.sm,
+  },
+  pickerTextWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  pickerTitle: {
+    ...Typography.bodyMedium,
+    color: Colors.primary,
+    fontSize: 13,
+  },
+  pickerSub: {
+    ...Typography.caption,
+  },
   subGroup: {
     gap: Spacing.sm,
   },
@@ -262,19 +380,6 @@ const styles = StyleSheet.create({
   },
   chipTextActive: {
     color: Colors.onPrimary,
-  },
-  infoStrip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    backgroundColor: Colors.primaryLight,
-    borderRadius: Radius.md,
-    padding: Spacing.md,
-  },
-  infoText: {
-    flex: 1,
-    ...Typography.caption,
-    color: Colors.primary,
   },
   textArea: {
     minHeight: 112,

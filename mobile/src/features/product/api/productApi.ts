@@ -18,6 +18,9 @@ export interface CreateProductPayload {
   category_id: string;
   file_format: string;
   file_size_mb?: number;
+  file_base64?: string;
+  file_mime?: string;
+  preview_base64?: string;
 }
 
 export const productApi = {

@@ -18,7 +18,7 @@ const PORT = Number(process.env.PORT || 3000);
 const router = new Router();
 
 router.get('/api/health', ({ res }) => {
-  sendSuccess(res, 200, 'Pasar Digital API aktif', { status: 'OK' });
+  sendSuccess(res, 200, 'Digimart API aktif', { status: 'OK' });
 });
 
 registerAppVersionRoutes(router);
@@ -42,6 +42,6 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, () => {
-  console.log(`Pasar Digital Dummy Backend berjalan di http://localhost:${PORT}`);
+  console.log(`Digimart Backend berjalan di http://localhost:${PORT}`);
   startSchedulers();
 });

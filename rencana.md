@@ -48,7 +48,7 @@ Tujuan: Mengganti penyimpanan _in-memory_ dengan database PostgreSQL nyata di la
 
 Tujuan: Seluruh logika bisnis tetap dikerjakan di BE dengan keamanan, transaksi atomik, dan kontrak endpoint JSON yang sama dengan FE.
 
-- [ ] Memisahkan lapisan kode BE menjadi `routes → services → repositories` (menggunakan driver PostgreSQL `pg`).
+- [x] Memisahkan lapisan kode BE menjadi `routes → services → repositories` (menggunakan driver PostgreSQL `pg`).
 - [x] Mengganti `demo-token-<userId>` dengan **JWT Auth** asli (`jsonwebtoken`) + _role guard_:
   - [x] Proteksi endpoint seller (`/api/stores/me/*`, `/api/products` POST, `/api/wallet/*`, `/api/priority/subscribe`).
   - [x] Proteksi endpoint Super Admin (`/api/admin/*`) khusus `role === 'ADMIN'` + halaman login di `admin/`.
@@ -74,11 +74,11 @@ Tujuan: Menghubungkan penyimpanan file digital dan pembayaran nyata sebelum rili
 
 Tujuan: Melengkapi fitur MVP mobile yang belum terhubung ke _native device capabilities_.
 
-- [ ] Menambahkan pengecekan versi `.apk` saat startup (`/api/app-version`) + _popup_ update di `mobile/`.
-- [ ] Menambahkan halaman **Riwayat Pesanan** pembeli di `mobile/` + endpoint `GET /api/orders`.
-- [ ] Mengganti input metadata upload dengan `expo-document-picker` (file produk asli) dan `expo-image-picker` (gambar preview & banner promosi).
-- [ ] Mengimplementasikan unduh & buka file fisik ke HP di `LibraryScreen` menggunakan `expo-file-system` + `expo-sharing` / `expo-intent-launcher`.
-- [ ] Menghubungkan Google OAuth asli (`@react-native-google-signin/google-signin` / `expo-auth-session`) dengan verifikasi token di BE.
+- [x] Menambahkan pengecekan versi `.apk` saat startup (`/api/app-version`) + _popup_ update di `mobile/`.
+- [x] Menambahkan halaman **Riwayat Pesanan** pembeli di `mobile/` + endpoint `GET /api/orders`.
+- [x] Mengganti input metadata upload dengan `expo-document-picker` (file produk asli) dan `expo-image-picker` (gambar preview & banner promosi).
+- [x] Mengimplementasikan unduh & buka file fisik ke HP di `LibraryScreen` menggunakan `expo-file-system` + `expo-sharing` / `expo-intent-launcher`.
+- [x] Menghubungkan Google OAuth asli (`@react-native-google-signin/google-signin` / `expo-auth-session`) dengan verifikasi token di BE.
 
 ---
 
@@ -88,6 +88,6 @@ Tujuan: Memindahkan Backend + Database ke VPS produksi dan merilis aplikasi mobi
 
 - [ ] Menyiapkan `backend/` untuk produksi (PM2 atau Docker Compose).
 - [ ] Menjalankan migrasi SQL PostgreSQL di VPS dan mengisi `.env` produksi.
-- [ ] Mengatur **Nginx Reverse Proxy + SSL HTTPS** (domain API, misal `https://api.pasardigital.com`).
+- [ ] Mengatur **Nginx Reverse Proxy + SSL HTTPS** (domain API, misal `https://api.digimart.com`).
 - [ ] Mengarahkan `EXPO_PUBLIC_API_URL` (`mobile/`) dan `VITE_API_URL` (`admin/`) ke domain VPS.
 - [ ] Build aplikasi mobile via **EAS Build**: `.apk` (distribusi langsung), `.aab` (Google Play Store), dan `.ipa` (Apple App Store).

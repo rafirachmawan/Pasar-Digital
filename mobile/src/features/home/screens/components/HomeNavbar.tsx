@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing } from '../../../../core/theme';
 import { AuthUser } from '../../../auth/api/authTypes';
@@ -19,21 +19,23 @@ export function HomeNavbar({
 }: HomeNavbarProps) {
   return (
     <View style={styles.navbar}>
-      {/* Left: Menu / Store shortcut */}
       <Pressable
         onPress={onPressStore}
         style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
         accessibilityLabel="Menu Toko"
       >
-        <Ionicons name="menu-outline" size={24} color={Colors.textPrimary} />
+        <Ionicons name="menu-outline" size={24} color="#FFFFFF" />
       </Pressable>
 
-      {/* Center: Brand Logo + Tagline (sesuai referensi TECHHUB) */}
       <View style={styles.brandCenter}>
         <View style={styles.brandTitleRow}>
-          <Ionicons name="flash" size={18} color={Colors.primary} />
+          <Image
+            source={require('../../../../../assets/logo.jpeg')}
+            style={styles.brandLogo}
+            resizeMode="cover"
+          />
           <Text style={styles.brandName} numberOfLines={1}>
-            PASAR DIGITAL
+            DIGIMART
           </Text>
         </View>
         <Text style={styles.brandTagline} numberOfLines={1}>
@@ -41,17 +43,16 @@ export function HomeNavbar({
         </Text>
       </View>
 
-      {/* Right: Store/Notif + Collection/Profile icons with blue badge */}
       <View style={styles.rightActions}>
         <Pressable
           onPress={onPressStore}
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
-          accessibilityLabel="Dashboard Toko"
+          accessibilityLabel="Toko"
         >
           <Ionicons
             name={user?.has_store ? 'storefront-outline' : 'notifications-outline'}
-            size={21}
-            color={Colors.textPrimary}
+            size={20}
+            color="#FFFFFF"
           />
           <View style={styles.badgeDot} />
         </Pressable>
@@ -61,14 +62,7 @@ export function HomeNavbar({
           style={({ pressed }) => [styles.iconBtn, pressed && styles.pressed]}
           accessibilityLabel="Koleksi Saya"
         >
-          <Ionicons
-            name="bag-handle-outline"
-            size={21}
-            color={Colors.textPrimary}
-          />
-          <View style={styles.badgeCount}>
-            <Text style={styles.badgeCountText}>•</Text>
-          </View>
+          <Ionicons name="bag-handle-outline" size={20} color="#FFFFFF" />
         </Pressable>
 
         <Pressable
@@ -77,7 +71,7 @@ export function HomeNavbar({
           accessibilityLabel="Profil"
         >
           <Text style={styles.avatarInitial}>
-            {(user?.name ?? 'P').charAt(0).toUpperCase()}
+            {user ? user.name.charAt(0).toUpperCase() : '?'}
           </Text>
         </Pressable>
       </View>
@@ -91,7 +85,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingTop: Spacing.xs,
-    paddingBottom: Spacing.xs,
   },
   iconBtn: {
     width: 36,
@@ -108,18 +101,23 @@ const styles = StyleSheet.create({
   brandTitleRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
+    gap: 6,
+  },
+  brandLogo: {
+    width: 22,
+    height: 22,
+    borderRadius: 6,
   },
   brandName: {
-    fontSize: 17,
+    fontSize: 16,
     fontWeight: '800',
-    color: Colors.textPrimary,
+    color: '#FFFFFF',
     letterSpacing: 0.4,
   },
   brandTagline: {
     fontSize: 9,
     fontWeight: '700',
-    color: Colors.primary,
+    color: '#93C5FD',
     letterSpacing: 1.1,
     marginTop: 1,
   },
@@ -137,43 +135,23 @@ const styles = StyleSheet.create({
     borderRadius: Radius.pill,
     backgroundColor: Colors.primary,
     borderWidth: 1.5,
-    borderColor: Colors.surface,
-  },
-  badgeCount: {
-    position: 'absolute',
-    top: 4,
-    right: 4,
-    minWidth: 14,
-    height: 14,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1.5,
-    borderColor: Colors.surface,
-  },
-  badgeCountText: {
-    fontSize: 8,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    borderColor: '#0F172A',
   },
   avatarMini: {
     width: 28,
     height: 28,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.primaryLight,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginLeft: 2,
+    marginLeft: 4,
   },
   avatarInitial: {
     fontSize: 12,
     fontWeight: '700',
-    color: Colors.primary,
+    color: '#FFFFFF',
   },
   pressed: {
-    opacity: 0.7,
+    opacity: 0.75,
   },
 });

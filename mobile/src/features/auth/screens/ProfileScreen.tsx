@@ -4,6 +4,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { AppButton } from '../../../core/components/AppButton';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
 import { useAuthStore } from '../hooks/useAuthStore';
@@ -14,7 +15,28 @@ export function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuthStore();
 
-  if (!user) return null;
+  if (!user) {
+    return (
+      <SafeAreaView style={styles.guestSafe} edges={['top']}>
+        <View style={styles.guestWrap}>
+          <View style={styles.guestIconBox}>
+            <Ionicons name="person-outline" size={34} color={Colors.primary} />
+          </View>
+          <Text style={styles.guestTitle}>Masuk ke Akun Anda</Text>
+          <Text style={styles.guestSub}>
+            Masuk untuk membeli produk digital, melihat riwayat pesanan, atau membuka toko Anda sendiri.
+          </Text>
+          <View style={styles.guestBtnWrap}>
+            <AppButton
+              label="Masuk / Daftar Sekarang"
+              iconName="log-in-outline"
+              onPress={() => navigation.navigate('Login')}
+            />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -25,48 +47,24 @@ export function ProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.innerMaxWidth}>
-          {/* Consistent Navbar */}
-          <View style={styles.navbar}>
-            <View style={styles.navLeft}>
-              <View style={styles.navIcon}>
-                <Ionicons
-                  name="person-outline"
-                  size={20}
-                  color={Colors.onPrimary}
-                />
-              </View>
-              <View>
-                <Text style={styles.pageTitle}>Akun Saya</Text>
-                <Text style={styles.pageSubtitle}>Kelola profil & toko Anda</Text>
-              </View>
-            </View>
-            <View style={styles.rolePill}>
-              <Text style={styles.roleText}>
-                {user.has_store ? 'Seller' : 'Buyer'}
-              </Text>
-            </View>
+        {/* Curved Dark Navy-Blue Profile Header (sesuai referensi Shopify Layar 5) */}
+        <View style={styles.heroHeader}>
+          <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
+          <Text style={styles.name} numberOfLines={1}>
+            {user.name}
+          </Text>
+          <Text style={styles.email} numberOfLines={1}>
+            {user.email}
+          </Text>
+          <View style={styles.rolePill}>
+            <Ionicons name="shield-checkmark" size={13} color="#FFFFFF" />
+            <Text style={styles.roleText}>
+              {user.has_store ? 'Seller & Buyer • Komisi 0%' : 'Member Pembeli'}
+            </Text>
           </View>
+        </View>
 
-          {/* Profile Hero Card */}
-          <View style={styles.profileCard}>
-            <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
-            <View style={styles.profileInfo}>
-              <Text style={styles.name} numberOfLines={1}>
-                {user.name}
-              </Text>
-              <Text style={styles.email} numberOfLines={1}>
-                {user.email}
-              </Text>
-              <Text style={styles.statusSub}>
-                {user.has_store
-                  ? 'Toko Aktif • Komisi 0%'
-                  : 'Akun Pembeli Terverifikasi'}
-              </Text>
-            </View>
-          </View>
-
-          {/* Menu List Card */}
+        <View style={styles.bodyWrap}>
           <View style={styles.menuCard}>
             <Pressable
               onPress={() =>
@@ -141,6 +139,35 @@ export function ProfileScreen() {
             <View style={styles.divider} />
 
             <Pressable
+              onPress={() => navigation.navigate('OrderHistory')}
+              style={({ pressed }) => [
+                styles.menuRow,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.menuIconBox}>
+                <Ionicons
+                  name="receipt-outline"
+                  size={20}
+                  color={Colors.primary}
+                />
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Riwayat Pesanan</Text>
+                <Text style={styles.menuSub}>
+                  Pantau status pembayaran QRIS & Virtual Account
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable
               onPress={logout}
               style={({ pressed }) => [
                 styles.menuRow,
@@ -159,7 +186,7 @@ export function ProfileScreen() {
                   Keluar dari Akun
                 </Text>
                 <Text style={styles.menuSub}>
-                  Akhiri sesi login Google Anda saat ini
+                  Akhiri sesi login Anda saat ini
                 </Text>
               </View>
               <Ionicons
@@ -176,94 +203,96 @@ export function ProfileScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  guestSafe: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surface,
+    justifyContent: 'center',
+    padding: Spacing.xl,
   },
-  content: {
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-  },
-  innerMaxWidth: {
+  guestWrap: {
     width: '100%',
-    maxWidth: 520,
+    maxWidth: 380,
     alignSelf: 'center',
-    gap: Spacing.lg,
-  },
-  navbar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: Spacing.xs,
-  },
-  navLeft: {
-    flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
   },
-  navIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: Radius.md,
-    backgroundColor: Colors.primary,
+  guestIconBox: {
+    width: 72,
+    height: 72,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadows.button,
   },
-  pageTitle: {
-    fontSize: 18,
+  guestTitle: {
+    ...Typography.headingLarge,
+    textAlign: 'center',
+  },
+  guestSub: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  guestBtnWrap: {
+    width: '100%',
+    marginTop: Spacing.sm,
+  },
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#0F172A',
+  },
+  content: {
+    flexGrow: 1,
+    backgroundColor: Colors.background,
+  },
+  heroHeader: {
+    backgroundColor: '#0F172A',
+    alignItems: 'center',
+    paddingTop: Spacing.xl,
+    paddingBottom: Spacing.xxl,
+    paddingHorizontal: Spacing.lg,
+    borderBottomLeftRadius: 28,
+    borderBottomRightRadius: 28,
+    gap: 4,
+  },
+  avatar: {
+    width: 78,
+    height: 78,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.surface,
+    borderWidth: 3,
+    borderColor: Colors.primary,
+    marginBottom: Spacing.sm,
+  },
+  name: {
+    fontSize: 20,
     fontWeight: '700',
-    color: Colors.textPrimary,
+    color: '#FFFFFF',
   },
-  pageSubtitle: {
-    ...Typography.caption,
-    fontSize: 12,
+  email: {
+    fontSize: 13,
+    color: '#94A3B8',
   },
   rolePill: {
-    backgroundColor: Colors.primaryLight,
-    borderWidth: 1,
-    borderColor: '#DBEAFE',
+    marginTop: Spacing.sm,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.primary,
     paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
+    paddingVertical: 5,
     borderRadius: Radius.pill,
   },
   roleText: {
-    ...Typography.captionBold,
-    color: Colors.primary,
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#FFFFFF',
   },
-  profileCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-    backgroundColor: Colors.primaryLight,
-    borderRadius: 18,
-    borderWidth: 1,
-    borderColor: '#DBEAFE',
+  bodyWrap: {
+    width: '100%',
+    maxWidth: 540,
+    alignSelf: 'center',
     padding: Spacing.lg,
-  },
-  avatar: {
-    width: 60,
-    height: 60,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.surface,
-    borderWidth: 2,
-    borderColor: Colors.surface,
-  },
-  profileInfo: {
-    flex: 1,
-    gap: 2,
-  },
-  name: {
-    ...Typography.headingMedium,
-    fontSize: 17,
-  },
-  email: {
-    ...Typography.caption,
-  },
-  statusSub: {
-    ...Typography.captionBold,
-    color: Colors.primary,
-    marginTop: 2,
   },
   menuCard: {
     backgroundColor: Colors.surface,

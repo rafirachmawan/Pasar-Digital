@@ -19,6 +19,7 @@ export function registerPriorityRoutes(router) {
       target_product_id = null,
       title,
       banner_url,
+      banner_base64,
       pay_with_balance = false,
     } = body;
 
@@ -67,7 +68,9 @@ export function registerPriorityRoutes(router) {
           `prio_${Date.now()}`,
           store.id,
           title || `Promo ${store.name}`,
-          banner_url || 'https://picsum.photos/seed/newpromo/1200/500',
+          banner_base64
+            ? `data:image/jpeg;base64,${banner_base64}`
+            : banner_url || 'https://picsum.photos/seed/newpromo/1200/500',
           target_product_id,
           startDate.toISOString(),
           endDate.toISOString(),

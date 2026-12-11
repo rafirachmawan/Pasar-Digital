@@ -1,17 +1,17 @@
 {
   "expo": {
-    "name": "Pasar Digital",
-    "slug": "pasar-digital",
+    "name": "Digimart",
+    "slug": "digimart",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/logo.jpeg",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.pasardigital.app"
+      "bundleIdentifier": "com.digimart.app"
     },
     "android": {
-      "package": "com.pasardigital.app",
+      "package": "com.digimart.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
@@ -21,7 +21,11 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "favicon": "./assets/favicon.png"
-    }
+      "favicon": "./assets/logo.jpeg"
+    },
+    "plugins": [
+      "expo-sharing",
+      "expo-web-browser"
+    ]
   }
 }

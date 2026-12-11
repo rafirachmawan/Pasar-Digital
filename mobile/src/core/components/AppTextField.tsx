@@ -16,6 +16,7 @@ interface AppTextFieldProps extends TextInputProps {
   leftIcon?: keyof typeof Ionicons.glyphMap;
   rightIcon?: keyof typeof Ionicons.glyphMap;
   onRightIconPress?: () => void;
+  themeMode?: 'light' | 'dark';
 }
 
 export function AppTextField({
@@ -24,17 +25,22 @@ export function AppTextField({
   leftIcon,
   rightIcon,
   onRightIconPress,
+  themeMode = 'light',
   style,
   ...rest
 }: AppTextFieldProps) {
   const [focused, setFocused] = useState(false);
+  const isDark = themeMode === 'dark';
 
   return (
     <View style={styles.container}>
-      {label ? <Text style={styles.label}>{label}</Text> : null}
+      {label ? (
+        <Text style={[styles.label, isDark && styles.labelDark]}>{label}</Text>
+      ) : null}
       <View
         style={[
           styles.inputPill,
+          isDark && styles.inputPillDark,
           focused && styles.inputFocused,
           errorText ? styles.inputError : null,
         ]}
@@ -43,7 +49,13 @@ export function AppTextField({
           <Ionicons
             name={leftIcon}
             size={18}
-            color={focused ? Colors.primary : Colors.textSecondary}
+            color={
+              focused
+                ? Colors.primary
+                : isDark
+                  ? '#94A3B8'
+                  : Colors.textSecondary
+            }
             style={styles.leftIcon}
           />
         ) : null}
@@ -57,8 +69,8 @@ export function AppTextField({
             setFocused(false);
             rest.onBlur?.(e);
           }}
-          placeholderTextColor={Colors.textSecondary}
-          style={[styles.input, style]}
+          placeholderTextColor={isDark ? '#94A3B8' : Colors.textSecondary}
+          style={[styles.input, isDark && styles.inputDark, style]}
         />
         {rightIcon ? (
           <Pressable
@@ -69,7 +81,7 @@ export function AppTextField({
             <Ionicons
               name={rightIcon}
               size={18}
-              color={Colors.textSecondary}
+              color={isDark ? '#94A3B8' : Colors.textSecondary}
             />
           </Pressable>
         ) : null}
@@ -87,6 +99,9 @@ const styles = StyleSheet.create({
     ...Typography.bodyMedium,
     marginLeft: Spacing.sm,
   },
+  labelDark: {
+    color: '#E2E8F0',
+  },
   inputPill: {
     height: 52,
     flexDirection: 'row',
@@ -97,6 +112,10 @@ const styles = StyleSheet.create({
     borderColor: '#F1F5F9',
     paddingHorizontal: Spacing.lg,
     ...Shadows.soft,
+  },
+  inputPillDark: {
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    borderColor: 'rgba(148, 163, 184, 0.35)',
   },
   inputFocused: {
     borderColor: Colors.primary,
@@ -112,6 +131,9 @@ const styles = StyleSheet.create({
     flex: 1,
     height: '100%',
     ...Typography.body,
+  },
+  inputDark: {
+    color: '#FFFFFF',
   },
   rightIcon: {
     marginLeft: Spacing.sm,

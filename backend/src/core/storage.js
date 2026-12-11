@@ -34,7 +34,7 @@ export async function getSignedDownloadUrl(key, expiresInSeconds = 300) {
     // Ensure demo/seed files exist in the bucket for seamless testing
     await files.upload(
       key,
-      `Pasar Digital — File Produk (${key})\nGenerated at ${new Date().toISOString()}\n`,
+      `Digimart — File Produk (${key})\nGenerated at ${new Date().toISOString()}\n`,
       { contentType: 'text/plain; charset=utf-8' }
     );
   }

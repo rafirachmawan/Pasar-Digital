@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -9,13 +10,24 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as WebBrowser from 'expo-web-browser';
+import * as Google from 'expo-auth-session/providers/google';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { AppTextField } from '../../../core/components/AppTextField';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { useAuthStore } from '../hooks/useAuthStore';
 
-export function LoginScreen() {
+WebBrowser.maybeCompleteAuthSession();
+
+const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+
+interface LoginScreenProps {
+  onSuccess?: () => void;
+  onBack?: () => void;
+}
+
+export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
   const {
     isLoading,
     error,
@@ -31,6 +43,32 @@ export function LoginScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
+
+  const [googleRequest, googleResponse, promptGoogleAsync] =
+    Google.useIdTokenAuthRequest({
+      clientId: GOOGLE_CLIENT_ID || 'placeholder-client-id',
+    });
+
+  useEffect(() => {
+    if (googleResponse?.type === 'success') {
+      const idToken = googleResponse.params?.id_token;
+      if (idToken) {
+        loginDemo('', '', idToken).then((ok) => {
+          if (ok) onSuccess?.();
+        });
+      }
+    }
+  }, [googleResponse, loginDemo, onSuccess]);
+
+  const handleGooglePress = () => {
+    if (GOOGLE_CLIENT_ID && googleRequest) {
+      promptGoogleAsync();
+      return;
+    }
+    loginDemo('rafi.buyer@gmail.com', 'Rafi Pratama').then((ok) => {
+      if (ok) onSuccess?.();
+    });
+  };
 
   const handleSubmit = () => {
     clearError();
@@ -50,7 +88,9 @@ export function LoginScreen() {
         return;
       }
       setLocalError(null);
-      registerWithPassword(name.trim(), trimmedEmail, password);
+      registerWithPassword(name.trim(), trimmedEmail, password).then((ok) => {
+        if (ok) onSuccess?.();
+      });
       return;
     }
 
@@ -59,7 +99,9 @@ export function LoginScreen() {
       return;
     }
     setLocalError(null);
-    loginWithPassword(trimmedEmail, password);
+    loginWithPassword(trimmedEmail, password).then((ok) => {
+      if (ok) onSuccess?.();
+    });
   };
 
   const toggleMode = () => {
@@ -71,141 +113,163 @@ export function LoginScreen() {
   const displayError = localError || error;
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <KeyboardAvoidingView
-        style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
+    <View style={styles.root}>
+      <Image
+        source={require('../../../../assets/bgLogin.jpeg')}
+        style={styles.bgImage}
+        resizeMode="cover"
+      />
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <KeyboardAvoidingView
+          style={styles.flex}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View style={styles.innerMaxWidth}>
-            <View style={styles.heroWrap}>
-              <View style={styles.logoOuter}>
-                <View style={styles.logoInner}>
-                  <Ionicons
-                    name="bag-handle-outline"
-                    size={42}
-                    color={Colors.primary}
+          <ScrollView
+            contentContainerStyle={styles.scrollContent}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}
+          >
+            {onBack ? (
+              <Pressable onPress={onBack} style={styles.backBtn}>
+                <Ionicons name="chevron-back" size={20} color="#FFFFFF" />
+              </Pressable>
+            ) : null}
+            <View style={styles.innerMaxWidth}>
+              <View style={styles.heroWrap}>
+                <View style={styles.logoOuter}>
+                  <Image
+                    source={require('../../../../assets/logo.jpeg')}
+                    style={styles.logoImage}
+                    resizeMode="cover"
                   />
                 </View>
-                <View style={styles.logoBadge}>
-                  <Ionicons name="sparkles" size={14} color={Colors.onPrimary} />
-                </View>
+                <Text style={styles.appName}>Digimart</Text>
+                <Text style={styles.appTagline}>
+                  Marketplace Aset & Produk Digital
+                </Text>
               </View>
-              <Text style={styles.appName}>Pasar Digital</Text>
-              <Text style={styles.appTagline}>
-                Marketplace Aset & Produk Digital
-              </Text>
-            </View>
 
-            <View style={styles.formSection}>
-              <Text style={styles.formTitle}>
-                {isRegisterMode ? 'Buat Akun Baru' : 'Please Login'}
-              </Text>
+              <View style={styles.formSection}>
+                <Text style={styles.formTitle}>
+                  {isRegisterMode ? 'Buat Akun Baru' : 'Please Login'}
+                </Text>
 
-              {displayError ? (
-                <View style={styles.errorBox}>
-                  <Text style={styles.errorText}>{displayError}</Text>
-                </View>
-              ) : null}
-
-              <View style={styles.inputsWrap}>
-                {isRegisterMode ? (
-                  <AppTextField
-                    value={name}
-                    onChangeText={(text) => {
-                      setName(text);
-                      if (localError) setLocalError(null);
-                    }}
-                    placeholder="Nama lengkap Anda"
-                    leftIcon="person-outline"
-                  />
+                {displayError ? (
+                  <View style={styles.errorBox}>
+                    <Text style={styles.errorText}>{displayError}</Text>
+                  </View>
                 ) : null}
 
-                <AppTextField
-                  value={email}
-                  onChangeText={(text) => {
-                    setEmail(text);
-                    if (localError) setLocalError(null);
-                  }}
-                  placeholder="Email Anda"
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  leftIcon="mail-outline"
-                />
+                <View style={styles.inputsWrap}>
+                  {isRegisterMode ? (
+                    <AppTextField
+                      themeMode="dark"
+                      value={name}
+                      onChangeText={(text) => {
+                        setName(text);
+                        if (localError) setLocalError(null);
+                      }}
+                      placeholder="Nama lengkap Anda"
+                      leftIcon="person-outline"
+                    />
+                  ) : null}
 
-                <AppTextField
-                  value={password}
-                  onChangeText={(text) => {
-                    setPassword(text);
-                    if (localError) setLocalError(null);
-                  }}
-                  placeholder={
-                    isRegisterMode
-                      ? 'Kata sandi (minimal 6 karakter)'
-                      : 'Kata sandi'
-                  }
-                  secureTextEntry={!showPassword}
-                  leftIcon="lock-closed-outline"
-                  rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
-                  onRightIconPress={() => setShowPassword((prev) => !prev)}
-                />
-              </View>
+                  <AppTextField
+                    themeMode="dark"
+                    value={email}
+                    onChangeText={(text) => {
+                      setEmail(text);
+                      if (localError) setLocalError(null);
+                    }}
+                    placeholder="Email Anda"
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    leftIcon="mail-outline"
+                  />
 
-              <View style={styles.loginBtnWrap}>
+                  <AppTextField
+                    themeMode="dark"
+                    value={password}
+                    onChangeText={(text) => {
+                      setPassword(text);
+                      if (localError) setLocalError(null);
+                    }}
+                    placeholder={
+                      isRegisterMode
+                        ? 'Kata sandi (minimal 6 karakter)'
+                        : 'Kata sandi'
+                    }
+                    secureTextEntry={!showPassword}
+                    leftIcon="lock-closed-outline"
+                    rightIcon={showPassword ? 'eye-off-outline' : 'eye-outline'}
+                    onRightIconPress={() => setShowPassword((prev) => !prev)}
+                  />
+                </View>
+
+                <View style={styles.loginBtnWrap}>
+                  <AppButton
+                    label={isRegisterMode ? 'Daftar' : 'Login'}
+                    isLoading={isLoading}
+                    onPress={handleSubmit}
+                  />
+                </View>
+
+                <View style={styles.linksRow}>
+                  <Pressable onPress={toggleMode} disabled={isLoading}>
+                    <Text style={styles.linkText}>
+                      {isRegisterMode ? 'Sudah punya akun? Login' : 'Sign up'}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() =>
+                      loginDemo('rafi.buyer@gmail.com', 'Rafi Pratama').then(
+                        (ok) => {
+                          if (ok) onSuccess?.();
+                        }
+                      )
+                    }
+                    disabled={isLoading}
+                  >
+                    <Text style={styles.linkText}>Akun Demo</Text>
+                  </Pressable>
+                </View>
+
+                <View style={styles.dividerRow}>
+                  <View style={styles.dividerLine} />
+                  <Text style={styles.dividerText}>atau</Text>
+                  <View style={styles.dividerLine} />
+                </View>
+
                 <AppButton
-                  label={isRegisterMode ? 'Daftar' : 'Login'}
+                  label="Masuk dengan Google (Gmail)"
+                  variant="glass"
+                  iconName="logo-google"
                   isLoading={isLoading}
-                  onPress={handleSubmit}
+                  onPress={handleGooglePress}
                 />
               </View>
-
-              <View style={styles.linksRow}>
-                <Pressable onPress={toggleMode} disabled={isLoading}>
-                  <Text style={styles.linkText}>
-                    {isRegisterMode ? 'Sudah punya akun? Login' : 'Sign up'}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  onPress={() =>
-                    loginDemo('rafi.buyer@gmail.com', 'Rafi Pratama')
-                  }
-                  disabled={isLoading}
-                >
-                  <Text style={styles.linkText}>Akun Demo</Text>
-                </Pressable>
-              </View>
-
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>atau</Text>
-                <View style={styles.dividerLine} />
-              </View>
-
-              <AppButton
-                label="Masuk dengan Google (Gmail)"
-                variant="outlined"
-                iconName="logo-google"
-                isLoading={isLoading}
-                onPress={() =>
-                  loginDemo('rafi.buyer@gmail.com', 'Rafi Pratama')
-                }
-              />
             </View>
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </SafeAreaView>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: '#0B1120',
+  },
+  bgImage: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    width: '100%',
+    height: '100%',
+  },
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.surface,
   },
   flex: {
     flex: 1,
@@ -213,57 +277,58 @@ const styles = StyleSheet.create({
   scrollContent: {
     flexGrow: 1,
     justifyContent: 'center',
-    paddingHorizontal: Spacing.xl,
+    paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.xl,
+  },
+  backBtn: {
+    position: 'absolute',
+    top: Spacing.sm,
+    left: Spacing.lg,
+    width: 40,
+    height: 40,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.24)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 10,
   },
   innerMaxWidth: {
     width: '100%',
-    maxWidth: 400,
+    maxWidth: 420,
     alignSelf: 'center',
   },
   heroWrap: {
     alignItems: 'center',
-    marginBottom: Spacing.xxl,
+    marginBottom: Spacing.xl,
   },
   logoOuter: {
-    width: 96,
-    height: 96,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.md,
-    ...Shadows.soft,
-  },
-  logoInner: {
-    width: 72,
-    height: 72,
-    borderRadius: Radius.pill,
+    width: 84,
+    height: 84,
+    borderRadius: 22,
     backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  logoBadge: {
-    position: 'absolute',
-    right: 4,
-    bottom: 4,
-    width: 28,
-    height: 28,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
+    marginBottom: Spacing.md,
+    overflow: 'hidden',
     borderWidth: 2,
-    borderColor: Colors.surface,
+    borderColor: 'rgba(96, 165, 250, 0.5)',
+    ...Shadows.button,
+  },
+  logoImage: {
+    width: '100%',
+    height: '100%',
   },
   appName: {
-    fontSize: 22,
-    fontWeight: '700',
-    color: Colors.textPrimary,
+    fontSize: 24,
+    fontWeight: '800',
+    color: '#FFFFFF',
     letterSpacing: -0.2,
   },
   appTagline: {
     ...Typography.caption,
+    color: '#CBD5E1',
     marginTop: 2,
   },
   formSection: {
@@ -271,6 +336,7 @@ const styles = StyleSheet.create({
   },
   formTitle: {
     ...Typography.headingMedium,
+    color: '#FFFFFF',
     fontSize: 17,
     marginBottom: Spacing.md,
     marginLeft: Spacing.xs,
@@ -299,7 +365,7 @@ const styles = StyleSheet.create({
   },
   linkText: {
     ...Typography.captionBold,
-    color: Colors.textSecondary,
+    color: '#CBD5E1',
   },
   dividerRow: {
     flexDirection: 'row',
@@ -310,9 +376,10 @@ const styles = StyleSheet.create({
   dividerLine: {
     flex: 1,
     height: 1,
-    backgroundColor: Colors.border,
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
   },
   dividerText: {
     ...Typography.caption,
+    color: '#94A3B8',
   },
 });

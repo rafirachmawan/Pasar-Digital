@@ -16,12 +16,14 @@ import { AppErrorView, AppLoadingView } from '../../../core/components/StateView
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { formatRupiah } from '../../../core/utils/formatters';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { useAuthStore } from '../../auth/hooks/useAuthStore';
 import { ProductDetail, productApi } from '../api/productApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProductDetail'>;
 
 export function ProductDetailScreen({ route, navigation }: Props) {
   const { productId } = route.params;
+  const user = useAuthStore((s) => s.user);
   const [product, setProduct] = useState<ProductDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -200,9 +202,15 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         </Pressable>
         <View style={styles.bottomCta}>
           <AppButton
-            label="Beli Sekarang"
-            iconName="bag-check-outline"
-            onPress={() => navigation.navigate('Checkout', { product })}
+            label={user ? 'Beli Sekarang' : 'Masuk untuk Membeli'}
+            iconName={user ? 'bag-check-outline' : 'log-in-outline'}
+            onPress={() => {
+              if (!user) {
+                navigation.navigate('Login');
+                return;
+              }
+              navigation.navigate('Checkout', { product });
+            }}
           />
         </View>
       </View>

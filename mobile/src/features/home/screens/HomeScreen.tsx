@@ -39,7 +39,8 @@ const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
 };
 
 export function HomeScreen() {
-  const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const user = useAuthStore((s) => s.user);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
@@ -102,7 +103,7 @@ export function HomeScreen() {
 
   if (isLoading && !feed) {
     return (
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <SafeAreaView style={styles.loadingSafe} edges={['top']}>
         <AppLoadingView />
       </SafeAreaView>
     );
@@ -110,7 +111,7 @@ export function HomeScreen() {
 
   if (error && !feed) {
     return (
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <SafeAreaView style={styles.loadingSafe} edges={['top']}>
         <AppErrorView message={error} onRetry={() => loadHome()} />
       </SafeAreaView>
     );
@@ -137,170 +138,179 @@ export function HomeScreen() {
         }
         ListHeaderComponent={
           <View style={styles.header}>
-            <HomeNavbar
-              user={user}
-              onPressStore={() =>
-                navigation.navigate(
-                  user?.has_store ? 'SellerDashboard' : 'OpenStore'
-                )
-              }
-              onPressLibrary={() =>
-                navigation.navigate('MainTabs', { screen: 'Library' } as never)
-              }
-              onPressProfile={() =>
-                navigation.navigate('MainTabs', { screen: 'Profile' } as never)
-              }
-            />
-
-            {/* Search Pill + Filter Button (di bawah navbar, sesuai referensi TECHHUB) */}
-            <View style={styles.searchRow}>
-              <View style={styles.searchPill}>
-                <Ionicons
-                  name="search-outline"
-                  size={18}
-                  color={Colors.textSecondary}
-                />
-                <TextInput
-                  value={search}
-                  onChangeText={setSearch}
-                  onSubmitEditing={() => loadHome()}
-                  placeholder="Cari PDF, worksheet, .apk, script, prompter..."
-                  placeholderTextColor={Colors.textSecondary}
-                  returnKeyType="search"
-                  style={styles.searchInput}
-                />
-                {search.length > 0 ? (
-                  <Pressable onPress={() => setSearch('')} hitSlop={8}>
-                    <Ionicons
-                      name="close-circle"
-                      size={18}
-                      color={Colors.textSecondary}
-                    />
-                  </Pressable>
-                ) : null}
-              </View>
-              <Pressable
-                onPress={() => {
-                  setSearch('');
-                  setSelectedCategory('all');
+            {/* Dark Navy-Blue Curved Header (mengacu referensi Shopify Layar 3) */}
+            <View style={styles.darkHeroHeader}>
+              <HomeNavbar
+                user={user}
+                onPressStore={() => {
+                  if (!user) {
+                    navigation.navigate('Login');
+                    return;
+                  }
+                  navigation.navigate(
+                    user.has_store ? 'SellerDashboard' : 'OpenStore'
+                  );
                 }}
-                style={styles.filterBtn}
-              >
-                <Ionicons
-                  name="options-outline"
-                  size={18}
-                  color={Colors.textPrimary}
-                />
-              </Pressable>
-            </View>
+                onPressLibrary={() =>
+                  navigation.navigate('MainTabs', { screen: 'Library' } as never)
+                }
+                onPressProfile={() =>
+                  navigation.navigate('MainTabs', { screen: 'Profile' } as never)
+                }
+              />
 
-            {/* Hero Promo Slider */}
-            {banners.length > 0 ? (
-              <View style={styles.heroWrapper}>
-                <ScrollView
-                  ref={bannerScrollRef}
-                  horizontal
-                  pagingEnabled
-                  showsHorizontalScrollIndicator={false}
-                  onMomentumScrollEnd={(e) => {
-                    const idx = Math.round(
-                      e.nativeEvent.contentOffset.x / Math.max(bannerWidth, 1)
-                    );
-                    setActiveBannerIdx(idx);
-                  }}
-                >
-                  {banners.map((banner) => (
-                    <Pressable
-                      key={banner.id}
-                      onPress={() => {
-                        if (banner.target_product_id) {
-                          navigation.navigate('ProductDetail', {
-                            productId: banner.target_product_id,
-                          });
-                        }
-                      }}
-                      style={[styles.heroCard, { width: bannerWidth }]}
-                    >
-                      <View style={styles.heroLeft}>
-                        <Text style={styles.heroStore}>{banner.store_name}</Text>
-                        <Text style={styles.heroTitle} numberOfLines={2}>
-                          {banner.title}
-                        </Text>
-                        <View style={styles.heroCta}>
-                          <Text style={styles.heroCtaText}>Lihat Promo</Text>
-                        </View>
-                      </View>
-                      <Image
-                        source={{ uri: banner.banner_url }}
-                        style={styles.heroImage}
-                        resizeMode="cover"
+              {/* White Search Pill inside dark header */}
+              <View style={styles.searchRow}>
+                <View style={styles.searchPill}>
+                  <Ionicons
+                    name="search-outline"
+                    size={18}
+                    color={Colors.textSecondary}
+                  />
+                  <TextInput
+                    value={search}
+                    onChangeText={setSearch}
+                    onSubmitEditing={() => loadHome()}
+                    placeholder="Cari PDF, worksheet, .apk, script..."
+                    placeholderTextColor={Colors.textSecondary}
+                    returnKeyType="search"
+                    style={styles.searchInput}
+                  />
+                  {search.length > 0 ? (
+                    <Pressable onPress={() => setSearch('')} hitSlop={8}>
+                      <Ionicons
+                        name="close-circle"
+                        size={18}
+                        color={Colors.textSecondary}
                       />
                     </Pressable>
-                  ))}
-                </ScrollView>
-
-                {banners.length > 1 ? (
-                  <View style={styles.dotsRow}>
-                    {banners.map((b, i) => (
-                      <View
-                        key={b.id}
-                        style={[
-                          styles.dot,
-                          i === activeBannerIdx && styles.dotActive,
-                        ]}
-                      />
-                    ))}
-                  </View>
-                ) : null}
+                  ) : null}
+                </View>
+                <Pressable
+                  onPress={() => {
+                    setSearch('');
+                    setSelectedCategory('all');
+                  }}
+                  style={styles.filterBtn}
+                >
+                  <Ionicons
+                    name="options-outline"
+                    size={18}
+                    color={Colors.textPrimary}
+                  />
+                </Pressable>
               </View>
-            ) : null}
 
-            {/* Rounded-Square Categories (sesuai referensi kiri) */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.categoryList}
-            >
-              {(feed?.categories ?? []).map((cat) => {
-                const active = cat.id === selectedCategory;
-                const iconName = CATEGORY_ICONS[cat.id] ?? 'pricetag-outline';
-                return (
-                  <Pressable
-                    key={cat.id}
-                    onPress={() => setSelectedCategory(cat.id)}
-                    style={styles.categoryItem}
+              {/* Hero Promo Auto-Slider */}
+              {banners.length > 0 ? (
+                <View style={styles.heroWrapper}>
+                  <ScrollView
+                    ref={bannerScrollRef}
+                    horizontal
+                    pagingEnabled
+                    showsHorizontalScrollIndicator={false}
+                    onMomentumScrollEnd={(e) => {
+                      const idx = Math.round(
+                        e.nativeEvent.contentOffset.x / Math.max(bannerWidth, 1)
+                      );
+                      setActiveBannerIdx(idx);
+                    }}
                   >
-                    <View
-                      style={[
-                        styles.categoryTile,
-                        active && styles.categoryTileActive,
-                      ]}
-                    >
-                      <Ionicons
-                        name={iconName}
-                        size={20}
-                        color={active ? '#FFFFFF' : Colors.textPrimary}
-                      />
-                    </View>
-                    <Text
-                      style={[
-                        styles.categoryLabel,
-                        active && styles.categoryLabelActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {cat.name}
-                    </Text>
-                  </Pressable>
-                );
-              })}
-            </ScrollView>
+                    {banners.map((banner) => (
+                      <Pressable
+                        key={banner.id}
+                        onPress={() => {
+                          if (banner.target_product_id) {
+                            navigation.navigate('ProductDetail', {
+                              productId: banner.target_product_id,
+                            });
+                          }
+                        }}
+                        style={[styles.heroCard, { width: bannerWidth }]}
+                      >
+                        <View style={styles.heroLeft}>
+                          <Text style={styles.heroStore}>{banner.store_name}</Text>
+                          <Text style={styles.heroTitle} numberOfLines={2}>
+                            {banner.title}
+                          </Text>
+                          <View style={styles.heroCta}>
+                            <Text style={styles.heroCtaText}>Lihat Promo</Text>
+                          </View>
+                        </View>
+                        <Image
+                          source={{ uri: banner.banner_url }}
+                          style={styles.heroImage}
+                          resizeMode="cover"
+                        />
+                      </Pressable>
+                    ))}
+                  </ScrollView>
 
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.sectionHeading}>Produk Terbaru</Text>
-              <Pressable onPress={() => setSelectedCategory('all')}>
-                <Text style={styles.viewAllText}>Lihat Semua</Text>
-              </Pressable>
+                  {banners.length > 1 ? (
+                    <View style={styles.dotsRow}>
+                      {banners.map((b, i) => (
+                        <View
+                          key={b.id}
+                          style={[
+                            styles.dot,
+                            i === activeBannerIdx && styles.dotActive,
+                          ]}
+                        />
+                      ))}
+                    </View>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+
+            {/* White Body Content */}
+            <View style={styles.bodyHeader}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.categoryList}
+              >
+                {(feed?.categories ?? []).map((cat) => {
+                  const active = cat.id === selectedCategory;
+                  const iconName = CATEGORY_ICONS[cat.id] ?? 'pricetag-outline';
+                  return (
+                    <Pressable
+                      key={cat.id}
+                      onPress={() => setSelectedCategory(cat.id)}
+                      style={styles.categoryItem}
+                    >
+                      <View
+                        style={[
+                          styles.categoryTile,
+                          active && styles.categoryTileActive,
+                        ]}
+                      >
+                        <Ionicons
+                          name={iconName}
+                          size={20}
+                          color={active ? '#FFFFFF' : Colors.primary}
+                        />
+                      </View>
+                      <Text
+                        style={[
+                          styles.categoryLabel,
+                          active && styles.categoryLabelActive,
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {cat.name}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </ScrollView>
+
+              <View style={styles.sectionHeaderRow}>
+                <Text style={styles.sectionHeading}>Produk Populer</Text>
+                <Pressable onPress={() => setSelectedCategory('all')}>
+                  <Text style={styles.viewAllText}>Lihat Semua</Text>
+                </Pressable>
+              </View>
             </View>
           </View>
         }
@@ -331,86 +341,32 @@ export function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  loadingSafe: {
     flex: 1,
     backgroundColor: Colors.surface,
+  },
+  safeArea: {
+    flex: 1,
+    backgroundColor: '#0F172A',
   },
   listContent: {
     width: '100%',
     maxWidth: 960,
     alignSelf: 'center',
-    paddingHorizontal: Spacing.lg,
+    backgroundColor: Colors.surface,
+    flexGrow: 1,
   },
   header: {
-    paddingTop: Spacing.sm,
-    gap: Spacing.lg,
     marginBottom: Spacing.md,
   },
-  heroWrapper: {
-    gap: Spacing.sm,
-  },
-  heroCard: {
-    height: 164,
-    borderRadius: 20,
-    backgroundColor: '#1E3A8A',
-    padding: Spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+  darkHeroHeader: {
+    backgroundColor: '#0F172A',
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.lg,
+    borderBottomLeftRadius: 24,
+    borderBottomRightRadius: 24,
     gap: Spacing.md,
-    overflow: 'hidden',
-    ...Shadows.card,
-  },
-  heroLeft: {
-    flex: 1,
-    gap: Spacing.xs,
-    alignItems: 'flex-start',
-  },
-  heroStore: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#BFDBFE',
-    textTransform: 'uppercase',
-    letterSpacing: 0.4,
-  },
-  heroTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    lineHeight: 22,
-  },
-  heroCta: {
-    marginTop: Spacing.xs,
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 7,
-    borderRadius: Radius.pill,
-  },
-  heroCtaText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-  },
-  heroImage: {
-    width: 110,
-    height: 110,
-    borderRadius: 16,
-    backgroundColor: Colors.primaryLight,
-  },
-  dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  dot: {
-    width: 6,
-    height: 6,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.border,
-  },
-  dotActive: {
-    width: 18,
-    backgroundColor: Colors.primary,
   },
   searchRow: {
     flexDirection: 'row',
@@ -423,10 +379,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.sm,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surface,
     borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: Colors.border,
     paddingHorizontal: Spacing.md,
   },
   searchInput: {
@@ -438,11 +392,79 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  heroWrapper: {
+    gap: Spacing.sm,
+  },
+  heroCard: {
+    height: 148,
+    borderRadius: 18,
+    backgroundColor: '#1E3A8A',
+    padding: Spacing.lg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
+    overflow: 'hidden',
+  },
+  heroLeft: {
+    flex: 1,
+    gap: Spacing.xs,
+    alignItems: 'flex-start',
+  },
+  heroStore: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#93C5FD',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  heroTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#FFFFFF',
+    lineHeight: 21,
+  },
+  heroCta: {
+    marginTop: 4,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+  },
+  heroCtaText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  heroImage: {
+    width: 102,
+    height: 102,
+    borderRadius: 14,
+    backgroundColor: Colors.primaryLight,
+  },
+  dotsRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  dot: {
+    width: 6,
+    height: 6,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(255,255,255,0.28)',
+  },
+  dotActive: {
+    width: 18,
+    backgroundColor: '#60A5FA',
+  },
+  bodyHeader: {
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.lg,
+    gap: Spacing.lg,
   },
   categoryList: {
     gap: Spacing.md,
@@ -456,17 +478,17 @@ const styles = StyleSheet.create({
   categoryTile: {
     width: 50,
     height: 50,
-    borderRadius: 14,
-    backgroundColor: Colors.surface,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primaryLight,
     borderWidth: 1,
-    borderColor: Colors.border,
+    borderColor: '#DBEAFE',
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadows.soft,
   },
   categoryTileActive: {
-    backgroundColor: Colors.textPrimary,
-    borderColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
+    borderColor: Colors.primary,
+    ...Shadows.button,
   },
   categoryLabel: {
     ...Typography.caption,
@@ -474,7 +496,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   categoryLabelActive: {
-    color: Colors.textPrimary,
+    color: Colors.primary,
     fontWeight: '700',
   },
   sectionHeaderRow: {
@@ -488,9 +510,10 @@ const styles = StyleSheet.create({
   },
   viewAllText: {
     ...Typography.captionBold,
-    color: Colors.textSecondary,
+    color: Colors.primary,
   },
   columnWrap: {
+    paddingHorizontal: Spacing.lg,
     gap: Spacing.md,
     marginBottom: Spacing.md,
   },

@@ -1,5 +1,5 @@
 -- =============================================================================
--- Pasar Digital Multi-Vendor Marketplace — Seed Data Awal (Idempoten)
+-- Digimart Multi-Vendor Marketplace — Seed Data Awal (Idempoten)
 -- =============================================================================
 
 BEGIN;
@@ -9,9 +9,9 @@ VALUES (
   'ver_1',
   1,
   '1.0.0',
-  'https://cdn.pasardigital.example.com/releases/pasar-digital-v1.0.0.apk',
+  'https://cdn.digimart.example.com/releases/digimart-v1.0.0.apk',
   FALSE,
-  'Rilis perdana MVP Pasar Digital Multi-Vendor.'
+  'Rilis perdana MVP Digimart Multi-Vendor.'
 )
 ON CONFLICT (id) DO NOTHING;
 
@@ -19,7 +19,7 @@ INSERT INTO users (id, google_id, email, name, avatar_url, role) VALUES
   ('user_1', 'google-oauth-1001', 'rafi.buyer@gmail.com', 'Rafi Pratama', 'https://ui-avatars.com/api/?name=Rafi+Pratama&background=2563EB&color=fff', 'SELLER'),
   ('user_2', 'google-oauth-1002', 'pustaka.edu@gmail.com', 'Pustaka Edu', 'https://ui-avatars.com/api/?name=Pustaka+Edu&background=1E293B&color=fff', 'SELLER'),
   ('user_3', 'google-oauth-1003', 'devkreatif@gmail.com', 'DevKreatif Studio', 'https://ui-avatars.com/api/?name=DevKreatif&background=0F172A&color=fff', 'SELLER'),
-  ('admin_1', 'google-oauth-admin', 'admin.pasardigital@gmail.com', 'Super Admin', 'https://ui-avatars.com/api/?name=Super+Admin&background=2563EB&color=fff', 'ADMIN')
+  ('admin_1', 'google-oauth-admin', 'admin.digimart@gmail.com', 'Super Admin', 'https://ui-avatars.com/api/?name=Super+Admin&background=2563EB&color=fff', 'ADMIN')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO stores (id, user_id, name, slug, description, logo_url, bank_info, balance) VALUES

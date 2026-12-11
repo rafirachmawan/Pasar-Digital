@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
 import {
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,12 +18,21 @@ import { OrderModel, checkoutApi } from '../api/checkoutApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Checkout'>;
 
+const STEPS = [
+  { num: 1, label: 'Ringkasan' },
+  { num: 2, label: 'Pembayaran' },
+  { num: 3, label: 'Selesai' },
+];
+
 export function CheckoutScreen({ route, navigation }: Props) {
   const { product } = route.params;
   const [paymentMethod, setPaymentMethod] = useState<'QRIS' | 'VA'>('QRIS');
   const [createdOrder, setCreatedOrder] = useState<OrderModel | null>(null);
+  const [isCompleted, setIsCompleted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+
+  const currentStep = isCompleted ? 3 : createdOrder ? 2 : 1;
 
   const handleCreateOrder = async () => {
     setError(null);
@@ -47,17 +55,9 @@ export function CheckoutScreen({ route, navigation }: Props) {
     setError(null);
     setIsLoading(true);
     try {
-      await checkoutApi.simulatePay(createdOrder.id);
-      Alert.alert(
-        'Pembayaran Berhasil',
-        'Produk otomatis masuk ke Koleksi Saya dan saldo toko bertambah 100%.',
-        [
-          {
-            text: 'Lihat Koleksi Saya',
-            onPress: () => navigation.navigate('MainTabs'),
-          },
-        ]
-      );
+      const res = await checkoutApi.simulatePay(createdOrder.id);
+      setCreatedOrder(res.order);
+      setIsCompleted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Simulasi pembayaran gagal');
     } finally {
@@ -67,138 +67,232 @@ export function CheckoutScreen({ route, navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+      {/* Top Bar + 3-Step Stepper (sesuai referensi Shopify Layar 3) */}
+      <View style={styles.topHeader}>
+        <View style={styles.headerRow}>
+          <Pressable
+            onPress={() => navigation.goBack()}
+            style={styles.backBtn}
+          >
+            <Ionicons
+              name="chevron-back"
+              size={20}
+              color={Colors.textPrimary}
+            />
+          </Pressable>
+          <Text style={styles.headerTitle}>
+            {isCompleted ? 'Pesanan Selesai' : 'Checkout'}
+          </Text>
+          <View style={styles.headerSpacer} />
+        </View>
+
+        <View style={styles.stepperRow}>
+          {STEPS.map((s, idx) => {
+            const doneOrActive = currentStep >= s.num;
+            return (
+              <React.Fragment key={s.num}>
+                <View style={styles.stepItem}>
+                  <View
+                    style={[
+                      styles.stepCircle,
+                      doneOrActive && styles.stepCircleActive,
+                    ]}
+                  >
+                    {currentStep > s.num || isCompleted ? (
+                      <Ionicons name="checkmark" size={13} color="#FFFFFF" />
+                    ) : (
+                      <Text
+                        style={[
+                          styles.stepNum,
+                          doneOrActive && styles.stepNumActive,
+                        ]}
+                      >
+                        {s.num}
+                      </Text>
+                    )}
+                  </View>
+                  <Text
+                    style={[
+                      styles.stepLabel,
+                      doneOrActive && styles.stepLabelActive,
+                    ]}
+                  >
+                    {s.label}
+                  </Text>
+                </View>
+                {idx < STEPS.length - 1 ? (
+                  <View
+                    style={[
+                      styles.stepLine,
+                      currentStep > s.num && styles.stepLineActive,
+                    ]}
+                  />
+                ) : null}
+              </React.Fragment>
+            );
+          })}
+        </View>
+      </View>
+
       <ScrollView
         contentContainerStyle={styles.scrollContent}
         showsVerticalScrollIndicator={false}
       >
-        {/* Soft-Tinted Hero Header (selaras dengan ProductDetail & referensi kanan) */}
-        <View style={styles.heroSection}>
-          <View style={styles.heroTopBar}>
-            <Pressable
-              onPress={() => navigation.goBack()}
-              style={styles.circleIconBtn}
-            >
-              <Ionicons
-                name="chevron-back"
-                size={20}
-                color={Colors.textPrimary}
-              />
-            </Pressable>
-            <FormatBadge format={product.file_format} accent />
-          </View>
+        <View style={styles.innerMaxWidth}>
+          {isCompleted && createdOrder ? (
+            /* Layar 4 Referensi: Order Placed + Timeline */
+            <View style={styles.successWrap}>
+              <View style={styles.successIconOuter}>
+                <Ionicons name="checkmark" size={34} color="#FFFFFF" />
+              </View>
+              <Text style={styles.successTitle}>Pembayaran Berhasil!</Text>
+              <Text style={styles.successSub}>
+                Order #{createdOrder.id} telah dikonfirmasi. Aset digital Anda sekarang tersedia di Koleksi Saya.
+              </Text>
 
-          <Text style={styles.heroCaption}>Ringkasan Checkout</Text>
-          <Text style={styles.heroTitle}>{product.title}</Text>
-          <Text style={styles.heroStore}>{product.store_name}</Text>
-
-          <View style={styles.priceRow}>
-            <Text style={styles.priceLabel}>Total Pembayaran</Text>
-            <Text style={styles.priceValue}>{formatRupiah(product.price)}</Text>
-          </View>
-        </View>
-
-        {/* White Rounded-Top Sheet */}
-        <View style={styles.sheetBody}>
-          {!createdOrder ? (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Pilih Metode Pembayaran</Text>
-
-              {(['QRIS', 'VA'] as const).map((method) => {
-                const active = paymentMethod === method;
-                return (
-                  <Pressable
-                    key={method}
-                    onPress={() => setPaymentMethod(method)}
-                    style={[
-                      styles.methodCard,
-                      active && styles.methodCardActive,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.methodIconBox,
-                        active && styles.methodIconBoxActive,
-                      ]}
-                    >
-                      <Ionicons
-                        name={method === 'QRIS' ? 'qr-code-outline' : 'card-outline'}
-                        size={20}
-                        color={active ? '#FFFFFF' : Colors.textPrimary}
-                      />
-                    </View>
-                    <View style={styles.methodInfo}>
-                      <Text style={styles.methodTitle}>
-                        {method === 'QRIS'
-                          ? 'QRIS (Instan)'
-                          : 'Virtual Account (Transfer Bank)'}
-                      </Text>
-                      <Text style={styles.methodSub}>
-                        {method === 'QRIS'
-                          ? 'Scan dari e-wallet atau mobile banking'
-                          : 'Verifikasi otomatis tanpa upload bukti'}
-                      </Text>
-                    </View>
+              <View style={styles.timelineCard}>
+                {[
+                  {
+                    title: 'Pesanan Dibuat',
+                    sub: `${product.title}`,
+                  },
+                  {
+                    title: 'Pembayaran Dikonfirmasi',
+                    sub: `${createdOrder.payment_method} • ${formatRupiah(
+                      createdOrder.amount
+                    )}`,
+                  },
+                  {
+                    title: 'Akses Koleksi Terbuka',
+                    sub: 'Siap diunduh permanen via Signed URL',
+                  },
+                ].map((step) => (
+                  <View key={step.title} style={styles.timelineRow}>
                     <Ionicons
-                      name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                      size={22}
-                      color={active ? Colors.primary : Colors.border}
+                      name="checkmark-circle"
+                      size={20}
+                      color={Colors.success}
                     />
-                  </Pressable>
-                );
-              })}
-
-              {error ? (
-                <View style={styles.errorBox}>
-                  <Text style={styles.errorText}>{error}</Text>
-                </View>
-              ) : null}
+                    <View style={styles.timelineText}>
+                      <Text style={styles.timelineTitle}>{step.title}</Text>
+                      <Text style={styles.timelineSub} numberOfLines={2}>
+                        {step.sub}
+                      </Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
             </View>
           ) : (
-            <View style={styles.section}>
-              <Text style={styles.sectionTitle}>Tagihan Siap Dibayar</Text>
-              <View style={styles.invoiceCard}>
-                <Text style={styles.invoiceStatus}>
-                  {createdOrder.payment_method} • {createdOrder.status}
-                </Text>
-                <Text style={styles.invoiceMeta}>Order ID: {createdOrder.id}</Text>
-                {createdOrder.va_number ? (
-                  <Text style={styles.invoiceCode}>
-                    Nomor VA: {createdOrder.va_number}
-                  </Text>
-                ) : null}
-                {createdOrder.qris_string ? (
-                  <Text style={styles.invoiceMeta} numberOfLines={2}>
-                    QRIS: {createdOrder.qris_string}
-                  </Text>
-                ) : null}
+            <>
+              <View style={styles.summaryCard}>
+                <View style={styles.badgeRow}>
+                  <FormatBadge format={product.file_format} accent />
+                  <Text style={styles.storeText}>{product.store_name}</Text>
+                </View>
+                <Text style={styles.productTitle}>{product.title}</Text>
+                <View style={styles.totalRow}>
+                  <Text style={styles.totalLabel}>Total Pembayaran</Text>
+                  <Text style={styles.price}>{formatRupiah(product.price)}</Text>
+                </View>
               </View>
+
+              {!createdOrder ? (
+                <View style={styles.section}>
+                  <Text style={styles.sectionTitle}>Metode Pembayaran</Text>
+
+                  {(['QRIS', 'VA'] as const).map((method) => {
+                    const active = paymentMethod === method;
+                    return (
+                      <Pressable
+                        key={method}
+                        onPress={() => setPaymentMethod(method)}
+                        style={[
+                          styles.methodCard,
+                          active && styles.methodCardActive,
+                        ]}
+                      >
+                        <View
+                          style={[
+                            styles.methodIconBox,
+                            active && styles.methodIconBoxActive,
+                          ]}
+                        >
+                          <Ionicons
+                            name={
+                              method === 'QRIS'
+                                ? 'qr-code-outline'
+                                : 'card-outline'
+                            }
+                            size={20}
+                            color={active ? '#FFFFFF' : Colors.textPrimary}
+                          />
+                        </View>
+                        <View style={styles.methodInfo}>
+                          <Text style={styles.methodTitle}>
+                            {method === 'QRIS'
+                              ? 'QRIS (Instan)'
+                              : 'Virtual Account (Transfer Bank)'}
+                          </Text>
+                          <Text style={styles.methodSub}>
+                            {method === 'QRIS'
+                              ? 'Scan dari e-wallet atau mobile banking'
+                              : 'Verifikasi otomatis tanpa upload bukti'}
+                          </Text>
+                        </View>
+                        <Ionicons
+                          name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                          size={22}
+                          color={active ? Colors.primary : Colors.border}
+                        />
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ) : (
+                <View style={styles.invoiceCard}>
+                  <Text style={styles.invoiceStatus}>
+                    Tagihan {createdOrder.payment_method} ({createdOrder.status})
+                  </Text>
+                  <Text style={styles.invoiceMeta}>
+                    Order ID: {createdOrder.id}
+                  </Text>
+                  {createdOrder.va_number ? (
+                    <Text style={styles.invoiceCode}>
+                      Nomor VA: {createdOrder.va_number}
+                    </Text>
+                  ) : null}
+                  {createdOrder.qris_string ? (
+                    <Text style={styles.invoiceMeta} numberOfLines={2}>
+                      QRIS: {createdOrder.qris_string}
+                    </Text>
+                  ) : null}
+                </View>
+              )}
 
               {error ? (
                 <View style={styles.errorBox}>
                   <Text style={styles.errorText}>{error}</Text>
                 </View>
               ) : null}
-            </View>
+            </>
           )}
         </View>
       </ScrollView>
 
-      {/* Bottom Action Bar (sesuai referensi kanan) */}
       <View style={styles.bottomBar}>
-        <Pressable
-          onPress={() => navigation.goBack()}
-          style={styles.bottomIconBtn}
-        >
-          <Ionicons
-            name="arrow-back-outline"
-            size={20}
-            color={Colors.textPrimary}
-          />
-        </Pressable>
-        <View style={styles.bottomCta}>
-          {!createdOrder ? (
+        <View style={styles.innerMaxWidth}>
+          {isCompleted ? (
             <AppButton
-              label="Buat Tagihan Pembayaran"
+              label="Buka Koleksi Saya"
+              iconName="folder-open-outline"
+              onPress={() =>
+                navigation.navigate('MainTabs', { screen: 'Library' } as never)
+              }
+            />
+          ) : !createdOrder ? (
+            <AppButton
+              label={`Buat Tagihan • ${formatRupiah(product.price)}`}
               iconName="receipt-outline"
               isLoading={isLoading}
               onPress={handleCreateOrder}
@@ -220,70 +314,128 @@ export function CheckoutScreen({ route, navigation }: Props) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.primaryLight,
-  },
-  scrollContent: {
-    flexGrow: 1,
     backgroundColor: Colors.surface,
   },
-  heroSection: {
-    backgroundColor: Colors.primaryLight,
+  topHeader: {
+    backgroundColor: Colors.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: 40,
-    gap: Spacing.xs,
+    paddingTop: Spacing.xs,
+    paddingBottom: Spacing.md,
+    gap: Spacing.md,
   },
-  heroTopBar: {
+  headerRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    marginBottom: Spacing.md,
   },
-  circleIconBtn: {
-    width: 40,
-    height: 40,
+  backBtn: {
+    width: 38,
+    height: 38,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.background,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerTitle: {
+    ...Typography.headingMedium,
+  },
+  headerSpacer: {
+    width: 38,
+  },
+  stepperRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepItem: {
+    alignItems: 'center',
+    gap: 4,
+  },
+  stepCircle: {
+    width: 24,
+    height: 24,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepCircleActive: {
+    backgroundColor: Colors.primary,
+  },
+  stepNum: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+  },
+  stepNumActive: {
+    color: '#FFFFFF',
+  },
+  stepLabel: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+  },
+  stepLabelActive: {
+    color: Colors.primary,
+    fontWeight: '600',
+  },
+  stepLine: {
+    width: 38,
+    height: 2,
+    backgroundColor: Colors.border,
+    marginHorizontal: Spacing.sm,
+    marginBottom: 14,
+  },
+  stepLineActive: {
+    backgroundColor: Colors.primary,
+  },
+  scrollContent: {
+    padding: Spacing.lg,
+    backgroundColor: Colors.background,
+    flexGrow: 1,
+  },
+  innerMaxWidth: {
+    width: '100%',
+    maxWidth: 520,
+    alignSelf: 'center',
+    gap: Spacing.lg,
+  },
+  summaryCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    padding: Spacing.lg,
+    gap: Spacing.sm,
     ...Shadows.soft,
   },
-  heroCaption: {
-    ...Typography.captionBold,
-    color: Colors.primary,
+  badgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
   },
-  heroTitle: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: Colors.textPrimary,
-    lineHeight: 27,
-  },
-  heroStore: {
+  storeText: {
     ...Typography.caption,
   },
-  priceRow: {
-    marginTop: Spacing.md,
+  productTitle: {
+    ...Typography.headingMedium,
+  },
+  totalRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
+    marginTop: Spacing.xs,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
   },
-  priceLabel: {
+  totalLabel: {
     ...Typography.caption,
   },
-  priceValue: {
-    fontSize: 24,
-    fontWeight: '700',
+  price: {
+    ...Typography.headingLarge,
     color: Colors.primary,
-  },
-  sheetBody: {
-    flex: 1,
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    marginTop: -24,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.xl,
   },
   section: {
     gap: Spacing.md,
@@ -315,7 +467,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   methodIconBoxActive: {
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
   },
   methodInfo: {
     flex: 1,
@@ -347,6 +499,55 @@ const styles = StyleSheet.create({
     color: Colors.textPrimary,
     marginTop: Spacing.xs,
   },
+  successWrap: {
+    alignItems: 'center',
+    gap: Spacing.md,
+    paddingTop: Spacing.md,
+  },
+  successIconOuter: {
+    width: 68,
+    height: 68,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.success,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...Shadows.card,
+  },
+  successTitle: {
+    ...Typography.headingLarge,
+    textAlign: 'center',
+  },
+  successSub: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  timelineCard: {
+    width: '100%',
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#F1F5F9',
+    padding: Spacing.lg,
+    gap: Spacing.md,
+    marginTop: Spacing.sm,
+    ...Shadows.soft,
+  },
+  timelineRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.md,
+  },
+  timelineText: {
+    flex: 1,
+    gap: 2,
+  },
+  timelineTitle: {
+    ...Typography.bodyMedium,
+  },
+  timelineSub: {
+    ...Typography.caption,
+  },
   errorBox: {
     backgroundColor: Colors.errorSurface,
     borderRadius: Radius.md,
@@ -362,21 +563,5 @@ const styles = StyleSheet.create({
     borderTopColor: '#F1F5F9',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.md,
-  },
-  bottomIconBtn: {
-    width: 50,
-    height: 50,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.background,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  bottomCta: {
-    flex: 1,
   },
 });

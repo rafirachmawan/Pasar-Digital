@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
   Alert,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -9,6 +10,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { AppTextField } from '../../../core/components/AppTextField';
@@ -22,6 +24,8 @@ export function PriorityPromoScreen() {
   const [packages, setPackages] = useState<PriorityPackage[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [bannerTitle, setBannerTitle] = useState('');
+  const [bannerUri, setBannerUri] = useState<string | null>(null);
+  const [bannerBase64, setBannerBase64] = useState<string | undefined>();
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +48,17 @@ export function PriorityPromoScreen() {
     loadPackages();
   }, [loadPackages]);
 
+  const handlePickBanner = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.75,
+      base64: true,
+    });
+    if (res.canceled || !res.assets[0]) return;
+    setBannerUri(res.assets[0].uri);
+    setBannerBase64(res.assets[0].base64 ?? undefined);
+  };
+
   const handleSubscribe = async () => {
     if (!selectedId) {
       Alert.alert('Pilih Paket', 'Silakan pilih paket promosi terlebih dahulu.');
@@ -55,6 +70,7 @@ export function PriorityPromoScreen() {
       await priorityApi.subscribe({
         package_id: selectedId,
         title: bannerTitle.trim() || 'Promo Toko Unggulan',
+        banner_base64: bannerBase64,
         pay_with_balance: true,
       });
       Alert.alert(
@@ -103,6 +119,17 @@ export function PriorityPromoScreen() {
             onChangeText={setBannerTitle}
             leftIcon="megaphone-outline"
           />
+
+          <Pressable onPress={handlePickBanner} style={styles.bannerPicker}>
+            {bannerUri ? (
+              <Image source={{ uri: bannerUri }} style={styles.bannerThumb} />
+            ) : (
+              <Ionicons name="image-outline" size={22} color={Colors.primary} />
+            )}
+            <Text style={styles.bannerPickerText}>
+              {bannerUri ? 'Gambar Banner Dipilih' : 'Pilih Gambar Banner Promosi'}
+            </Text>
+          </Pressable>
 
           <View style={styles.pkgList}>
             <Text style={styles.sectionTitle}>Pilih Paket Langganan</Text>
@@ -158,6 +185,26 @@ const styles = StyleSheet.create({
   intro: {
     ...Typography.body,
     color: Colors.textSecondary,
+  },
+  bannerPicker: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: Colors.primaryLight,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    padding: Spacing.md,
+  },
+  bannerThumb: {
+    width: 48,
+    height: 32,
+    borderRadius: 6,
+  },
+  bannerPickerText: {
+    ...Typography.bodyMedium,
+    color: Colors.primary,
+    fontSize: 13,
   },
   pkgList: {
     gap: Spacing.sm,

@@ -43,7 +43,10 @@ async function run() {
       'UPDATE users SET password_hash = $1 WHERE id = $2 AND password_hash IS NULL',
       [hashPassword('123456'), 'user_1']
     );
-    console.log('[SEED] Password default user_1 disiapkan.');
+    await client.query(
+      "UPDATE users SET email = 'admin.digimart@gmail.com' WHERE id = 'admin_1'"
+    );
+    console.log('[SEED] Password default user_1 & email admin_1 disiapkan.');
   } finally {
     await client.end();
   }

@@ -203,9 +203,15 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
           icon="storefront-outline"
           label="Toko"
           active={false}
-          onPress={() =>
-            stackNav.navigate(user?.has_store ? 'SellerDashboard' : 'OpenStore')
-          }
+          onPress={() => {
+            if (!user) {
+              stackNav.navigate('Login');
+              return;
+            }
+            stackNav.navigate(
+              user.has_store ? 'SellerDashboard' : 'OpenStore'
+            );
+          }}
         />
 
         <AnimatedTabButton

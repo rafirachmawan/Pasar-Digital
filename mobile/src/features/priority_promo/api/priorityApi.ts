@@ -14,6 +14,7 @@ export const priorityApi = {
   subscribe: (payload: {
     package_id: string;
     title: string;
+    banner_base64?: string;
     pay_with_balance?: boolean;
   }) => apiPost('/priority/subscribe', payload),
 };

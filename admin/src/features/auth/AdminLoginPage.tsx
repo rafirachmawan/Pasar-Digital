@@ -17,7 +17,7 @@ interface AdminLoginPageProps {
 }
 
 export function AdminLoginPage({ onSuccess }: AdminLoginPageProps) {
-  const [email, setEmail] = useState('admin.pasardigital@gmail.com');
+  const [email, setEmail] = useState('admin.digimart@gmail.com');
   const [passcode, setPasscode] = useState('admin123');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,7 +61,7 @@ export function AdminLoginPage({ onSuccess }: AdminLoginPageProps) {
           </div>
           <div>
             <div className="brand-title">Login Super Admin</div>
-            <div className="brand-sub">Pasar Digital Web Dashboard</div>
+            <div className="brand-sub">Digimart Web Dashboard</div>
           </div>
         </div>
 

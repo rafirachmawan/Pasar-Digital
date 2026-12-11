@@ -1,7 +1,10 @@
 import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
+  Linking,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -9,8 +12,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import * as FileSystem from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
 import { Ionicons } from '@expo/vector-icons';
+import { AppButton } from '../../../core/components/AppButton';
 import { FormatBadge } from '../../../core/components/FormatBadge';
 import {
   AppEmptyView,
@@ -19,16 +26,27 @@ import {
 } from '../../../core/components/StateViews';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { formatShortDate } from '../../../core/utils/formatters';
+import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { useAuthStore } from '../../auth/hooks/useAuthStore';
 import { EntitlementItem, libraryApi } from '../api/libraryApi';
 
 export function LibraryScreen() {
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const user = useAuthStore((s) => s.user);
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<EntitlementItem[]>([]);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const loadLibrary = useCallback(async (refresh = false) => {
+    if (!user) {
+      setItems([]);
+      setIsLoading(false);
+      return;
+    }
     if (refresh) setIsRefreshing(true);
     else setIsLoading(true);
     setError(null);
@@ -41,7 +59,7 @@ export function LibraryScreen() {
       setIsLoading(false);
       setIsRefreshing(false);
     }
-  }, []);
+  }, [user]);
 
   useFocusEffect(
     useCallback(() => {
@@ -49,18 +67,61 @@ export function LibraryScreen() {
     }, [loadLibrary])
   );
 
+  if (!user) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top']}>
+        <View style={styles.guestWrap}>
+          <View style={styles.guestIconBox}>
+            <Ionicons
+              name="folder-open-outline"
+              size={34}
+              color={Colors.primary}
+            />
+          </View>
+          <Text style={styles.guestTitle}>Koleksi Saya</Text>
+          <Text style={styles.guestSub}>
+            Masuk terlebih dahulu untuk melihat dan mengunduh produk digital yang sudah Anda beli.
+          </Text>
+          <View style={styles.guestBtnWrap}>
+            <AppButton
+              label="Masuk / Daftar"
+              iconName="log-in-outline"
+              onPress={() => navigation.navigate('Login')}
+            />
+          </View>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   const handleDownload = async (productId: string) => {
+    setDownloadingId(productId);
     try {
       const info = await libraryApi.requestSignedUrl(productId);
-      Alert.alert(
-        `Akses File (${info.file_format})`,
-        `${info.title} (${info.file_size_mb.toFixed(1)} MB)\n\nTemporary Signed URL (5 menit):\n${info.signed_url}`
-      );
+      if (Platform.OS === 'web') {
+        await Linking.openURL(info.signed_url);
+        return;
+      }
+
+      const ext = info.file_format.toLowerCase();
+      const safeName = `${info.product_id}.${ext}`;
+      const targetUri = `${FileSystem.cacheDirectory}${safeName}`;
+      const result = await FileSystem.downloadAsync(info.signed_url, targetUri);
+
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(result.uri, {
+          dialogTitle: `Buka / Simpan ${info.title}`,
+        });
+      } else {
+        Alert.alert('Unduhan Selesai', `File tersimpan di:\n${result.uri}`);
+      }
     } catch (err) {
       Alert.alert(
         'Gagal Mengakses File',
         err instanceof Error ? err.message : 'Terjadi kesalahan'
       );
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -159,13 +220,18 @@ export function LibraryScreen() {
             </View>
             <Pressable
               onPress={() => handleDownload(item.product.id)}
+              disabled={downloadingId === item.product.id}
               style={styles.accessBtn}
             >
-              <Ionicons
-                name="download-outline"
-                size={20}
-                color={Colors.onPrimary}
-              />
+              {downloadingId === item.product.id ? (
+                <ActivityIndicator size="small" color={Colors.onPrimary} />
+              ) : (
+                <Ionicons
+                  name="download-outline"
+                  size={20}
+                  color={Colors.onPrimary}
+                />
+              )}
             </Pressable>
           </View>
         )}
@@ -256,6 +322,37 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  guestWrap: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 380,
+    alignSelf: 'center',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.xl,
+    gap: Spacing.md,
+  },
+  guestIconBox: {
+    width: 72,
+    height: 72,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guestTitle: {
+    ...Typography.headingLarge,
+    textAlign: 'center',
+  },
+  guestSub: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+  },
+  guestBtnWrap: {
+    width: '100%',
+    marginTop: Spacing.sm,
   },
   card: {
     flexDirection: 'row',
