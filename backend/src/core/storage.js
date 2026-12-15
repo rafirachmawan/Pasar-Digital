@@ -25,6 +25,21 @@ export async function uploadObject(key, body, contentType = 'application/octet-s
 }
 
 /**
+ * Generates a 5-minute temporary presigned PUT URL for direct client uploads.
+ */
+export async function getSignedUploadUrl(
+  key,
+  contentType = 'application/octet-stream',
+  expiresInSeconds = 300
+) {
+  const files = getStorageClient();
+  return files.signedUploadUrl(key, {
+    expiresIn: expiresInSeconds,
+    contentType,
+  });
+}
+
+/**
  * Generates a 5-minute temporary presigned download URL for private objects.
  */
 export async function getSignedDownloadUrl(key, expiresInSeconds = 300) {

@@ -22,6 +22,21 @@ export function registerProductRoutes(router) {
     }
   });
 
+  router.post('/api/storage/presign-upload', async ({ req, body, res }) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    try {
+      const signed = await productService.createPresignedUpload(user.id, body);
+      sendSuccess(res, 200, 'URL unggah sementara berhasil dibuat', signed);
+    } catch (err) {
+      if (err instanceof ServiceError) {
+        sendError(res, err.statusCode, err.message, err.errorCode);
+        return;
+      }
+      throw err;
+    }
+  });
+
   router.post('/api/products', async ({ req, body, res }) => {
     const user = await requireAuth(req, res);
     if (!user) return;

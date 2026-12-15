@@ -21,6 +21,10 @@ import { useAuthStore } from '../hooks/useAuthStore';
 WebBrowser.maybeCompleteAuthSession();
 
 const GOOGLE_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_CLIENT_ID;
+const GOOGLE_ANDROID_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID || GOOGLE_CLIENT_ID;
+const GOOGLE_IOS_CLIENT_ID =
+  process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID || GOOGLE_CLIENT_ID;
 
 interface LoginScreenProps {
   onSuccess?: () => void;
@@ -47,6 +51,9 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
   const [googleRequest, googleResponse, promptGoogleAsync] =
     Google.useIdTokenAuthRequest({
       clientId: GOOGLE_CLIENT_ID || 'placeholder-client-id',
+      androidClientId: GOOGLE_ANDROID_CLIENT_ID || 'placeholder-client-id',
+      iosClientId: GOOGLE_IOS_CLIENT_ID || 'placeholder-client-id',
+      webClientId: GOOGLE_CLIENT_ID || 'placeholder-client-id',
     });
 
   useEffect(() => {
@@ -56,13 +63,22 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
         loginDemo('', '', idToken).then((ok) => {
           if (ok) onSuccess?.();
         });
+      } else {
+        setLocalError('Token Google tidak ditemukan. Coba lagi.');
       }
+    } else if (googleResponse?.type === 'error') {
+      setLocalError('Autentikasi Google gagal. Periksa konfigurasi Client ID.');
     }
   }, [googleResponse, loginDemo, onSuccess]);
 
   const handleGooglePress = () => {
-    if (GOOGLE_CLIENT_ID && googleRequest) {
-      promptGoogleAsync();
+    clearError();
+    setLocalError(null);
+    if (
+      (GOOGLE_CLIENT_ID || GOOGLE_ANDROID_CLIENT_ID || GOOGLE_IOS_CLIENT_ID) &&
+      googleRequest
+    ) {
+      void promptGoogleAsync();
       return;
     }
     loginDemo('rafi.buyer@gmail.com', 'Rafi Pratama').then((ok) => {

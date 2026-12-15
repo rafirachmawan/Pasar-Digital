@@ -166,7 +166,10 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
           icon="search-outline"
           label="Cari"
           active={false}
-          onPress={() => navigation.navigate('Home')}
+          onPress={() => {
+            useAuthStore.getState().triggerSearchFocus();
+            navigation.navigate('Home');
+          }}
         />
 
         {/* Center Raised Blue FAB: Koleksi Saya */}

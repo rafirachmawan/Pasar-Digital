@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -11,9 +11,11 @@ import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { FormatBadge } from '../../../core/components/FormatBadge';
+import { AppErrorView, AppLoadingView } from '../../../core/components/StateViews';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { formatRupiah } from '../../../core/utils/formatters';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { ProductItem } from '../../home/api/homeTypes';
 import { OrderModel, checkoutApi } from '../api/checkoutApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Checkout'>;
@@ -25,16 +27,53 @@ const STEPS = [
 ];
 
 export function CheckoutScreen({ route, navigation }: Props) {
-  const { product } = route.params;
+  const { product: initialProduct, orderId } = route.params;
+  const [product, setProduct] = useState<ProductItem | null>(
+    initialProduct ?? null
+  );
   const [paymentMethod, setPaymentMethod] = useState<'QRIS' | 'VA'>('QRIS');
   const [createdOrder, setCreatedOrder] = useState<OrderModel | null>(null);
   const [isCompleted, setIsCompleted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isFetchingOrder, setIsFetchingOrder] = useState(Boolean(orderId));
+
+  useEffect(() => {
+    if (!orderId) return;
+    let active = true;
+    setIsFetchingOrder(true);
+    setError(null);
+    checkoutApi
+      .getOrder(orderId)
+      .then((res) => {
+        if (!active) return;
+        setCreatedOrder(res.order);
+        setProduct(res.product);
+        if (res.order.payment_method === 'VA') {
+          setPaymentMethod('VA');
+        }
+        if (res.order.status === 'PAID') {
+          setIsCompleted(true);
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error ? err.message : 'Gagal memuat detail pesanan'
+        );
+      })
+      .finally(() => {
+        if (active) setIsFetchingOrder(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [orderId]);
 
   const currentStep = isCompleted ? 3 : createdOrder ? 2 : 1;
 
   const handleCreateOrder = async () => {
+    if (!product) return;
     setError(null);
     setIsLoading(true);
     try {
@@ -64,6 +103,25 @@ export function CheckoutScreen({ route, navigation }: Props) {
       setIsLoading(false);
     }
   };
+
+  if (isFetchingOrder) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <AppLoadingView />
+      </SafeAreaView>
+    );
+  }
+
+  if (!product) {
+    return (
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <AppErrorView
+          message={error || 'Data pesanan tidak ditemukan'}
+          onRetry={() => navigation.goBack()}
+        />
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>

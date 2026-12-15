@@ -1,5 +1,10 @@
 import { create } from 'zustand';
 import { setApiAuthToken } from '../../../core/network/apiClient';
+import {
+  clearStoredToken,
+  getStoredToken,
+  setStoredToken,
+} from '../../../core/storage/tokenStorage';
 import { authApi } from '../api/authApi';
 import { AuthUser } from '../api/authTypes';
 
@@ -7,9 +12,13 @@ interface AuthState {
   user: AuthUser | null;
   token: string | null;
   hasEnteredApp: boolean;
+  isHydrated: boolean;
   isLoading: boolean;
   error: string | null;
+  searchFocusTrigger: number;
   enterAsGuest: () => void;
+  triggerSearchFocus: () => void;
+  hydrateSession: () => Promise<void>;
   loginWithPassword: (email: string, password: string) => Promise<boolean>;
   registerWithPassword: (
     name: string,
@@ -30,16 +39,48 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   token: null,
   hasEnteredApp: false,
+  isHydrated: false,
   isLoading: false,
   error: null,
+  searchFocusTrigger: 0,
 
   enterAsGuest: () => set({ hasEnteredApp: true }),
+
+  triggerSearchFocus: () =>
+    set((state) => ({ searchFocusTrigger: state.searchFocusTrigger + 1 })),
+
+  hydrateSession: async () => {
+    const savedToken = await getStoredToken();
+    if (!savedToken) {
+      set({ isHydrated: true });
+      return;
+    }
+    setApiAuthToken(savedToken);
+    try {
+      const user = await authApi.fetchProfile();
+      set({
+        user,
+        token: savedToken,
+        hasEnteredApp: true,
+        isHydrated: true,
+      });
+    } catch {
+      setApiAuthToken(null);
+      await clearStoredToken();
+      set({
+        user: null,
+        token: null,
+        isHydrated: true,
+      });
+    }
+  },
 
   loginWithPassword: async (email, password) => {
     set({ isLoading: true, error: null });
     try {
       const session = await authApi.loginWithPassword({ email, password });
       setApiAuthToken(session.token);
+      await setStoredToken(session.token);
       set({
         user: session.user,
         token: session.token,
@@ -59,6 +100,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     try {
       const session = await authApi.registerWithPassword({ name, email, password });
       setApiAuthToken(session.token);
+      await setStoredToken(session.token);
       set({
         user: session.user,
         token: session.token,
@@ -86,6 +128,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         id_token: idToken,
       });
       setApiAuthToken(session.token);
+      await setStoredToken(session.token);
       set({
         user: session.user,
         token: session.token,
@@ -111,6 +154,7 @@ export const useAuthStore = create<AuthState>((set) => ({
 
   logout: () => {
     setApiAuthToken(null);
+    void clearStoredToken();
     set({ user: null, token: null, error: null, hasEnteredApp: true });
   },
 

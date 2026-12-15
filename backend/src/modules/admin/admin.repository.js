@@ -1,0 +1,175 @@
+import { query as dbQuery, withTransaction } from '../../core/db.js';
+
+export const adminRepository = {
+  async findAdminByEmail(email) {
+    const result = await dbQuery(
+      "SELECT id, google_id, email, name, avatar_url, role FROM users WHERE LOWER(email) = $1 AND role = 'ADMIN' LIMIT 1",
+      [email]
+    );
+    return result.rows[0] || null;
+  },
+
+  async getOverviewStats() {
+    const [users, stores, products, pendingWd, orders] = await Promise.all([
+      dbQuery('SELECT COUNT(*)::int AS cnt FROM users'),
+      dbQuery('SELECT COUNT(*)::int AS cnt FROM stores'),
+      dbQuery(
+        'SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE is_active)::int AS active FROM products'
+      ),
+      dbQuery(
+        "SELECT COUNT(*)::int AS cnt, COALESCE(SUM(amount), 0)::bigint AS total_amount FROM wallet_transactions WHERE type = 'WITHDRAW' AND status = 'PENDING_WITHDRAW'"
+      ),
+      dbQuery(
+        "SELECT COUNT(*)::int AS cnt, COALESCE(SUM(amount), 0)::bigint AS gmv FROM orders WHERE status = 'PAID'"
+      ),
+    ]);
+
+    return {
+      total_users: users.rows[0].cnt,
+      total_stores: stores.rows[0].cnt,
+      total_products: products.rows[0].total,
+      active_products: products.rows[0].active,
+      pending_withdraw_count: pendingWd.rows[0].cnt,
+      pending_withdraw_amount: pendingWd.rows[0].total_amount,
+      total_paid_orders: orders.rows[0].cnt,
+      total_gmv: orders.rows[0].gmv,
+    };
+  },
+
+  async findAllWithdraws() {
+    const result = await dbQuery(
+      `SELECT wt.id, wt.store_id, s.name AS store_name, s.bank_info,
+              wt.amount, wt.description, wt.status, wt.transfer_proof, wt.created_at
+       FROM wallet_transactions wt
+       JOIN stores s ON s.id = wt.store_id
+       WHERE wt.type = 'WITHDRAW'
+       ORDER BY wt.created_at DESC`
+    );
+    return result.rows;
+  },
+
+  async approveWithdraw(id, transferProof) {
+    const result = await dbQuery(
+      `UPDATE wallet_transactions
+       SET status = 'COMPLETED', transfer_proof = $1
+       WHERE id = $2 AND type = 'WITHDRAW' AND status = 'PENDING_WITHDRAW'
+       RETURNING id, store_id, type, amount, description, status, transfer_proof, created_at`,
+      [transferProof, id]
+    );
+    return result.rows[0] || null;
+  },
+
+  async rejectWithdrawAtomic(id) {
+    return withTransaction(async (client) => {
+      const txRes = await client.query(
+        `UPDATE wallet_transactions
+         SET status = 'REJECTED'
+         WHERE id = $1 AND type = 'WITHDRAW' AND status = 'PENDING_WITHDRAW'
+         RETURNING id, store_id, type, amount, description, status, created_at`,
+        [id]
+      );
+      const tx = txRes.rows[0];
+      if (!tx) return null;
+
+      await client.query(
+        'UPDATE stores SET balance = balance + $1 WHERE id = $2',
+        [tx.amount, tx.store_id]
+      );
+      return tx;
+    });
+  },
+
+  async findAllCategories() {
+    const result = await dbQuery(
+      "SELECT id, name FROM categories ORDER BY CASE WHEN id = 'all' THEN 0 ELSE 1 END, name ASC"
+    );
+    return result.rows;
+  },
+
+  async findCategoryById(id) {
+    const result = await dbQuery('SELECT id FROM categories WHERE id = $1 LIMIT 1', [id]);
+    return result.rows[0] || null;
+  },
+
+  async createCategory(id, name) {
+    const result = await dbQuery(
+      'INSERT INTO categories (id, name) VALUES ($1, $2) RETURNING id, name',
+      [id, name]
+    );
+    return result.rows[0];
+  },
+
+  async deleteCategory(id) {
+    const result = await dbQuery(
+      'DELETE FROM categories WHERE id = $1 RETURNING id, name',
+      [id]
+    );
+    return result.rows[0] || null;
+  },
+
+  async findAllProductsForModeration() {
+    const result = await dbQuery(
+      `SELECT p.id, p.store_id, s.name AS store_name, p.category_id,
+              p.title, p.price, p.file_format, p.is_active
+       FROM products p
+       JOIN stores s ON s.id = p.store_id
+       ORDER BY p.created_at DESC`
+    );
+    return result.rows;
+  },
+
+  async toggleProductActive(id) {
+    const result = await dbQuery(
+      `UPDATE products
+       SET is_active = NOT is_active
+       WHERE id = $1
+       RETURNING id, store_id, category_id, title, price, file_format, is_active`,
+      [id]
+    );
+    return result.rows[0] || null;
+  },
+
+  async findAllPriorityPackages() {
+    const result = await dbQuery(
+      'SELECT id, name, duration_days, price, description FROM priority_packages ORDER BY duration_days ASC'
+    );
+    return result.rows;
+  },
+
+  async updatePriorityPackage(id, { name, price, durationDays, description }) {
+    const result = await dbQuery(
+      `UPDATE priority_packages
+       SET name = COALESCE($1, name),
+           price = COALESCE($2, price),
+           duration_days = COALESCE($3, duration_days),
+           description = COALESCE($4, description)
+       WHERE id = $5
+       RETURNING id, name, duration_days, price, description`,
+      [name, price, durationDays, description, id]
+    );
+    return result.rows[0] || null;
+  },
+
+  async findLatestAppVersion() {
+    const result = await dbQuery(
+      'SELECT id, version_code, latest_version, apk_url, is_force_update, changelog FROM app_versions ORDER BY updated_at DESC LIMIT 1'
+    );
+    return result.rows[0] || null;
+  },
+
+  async updateAppVersion({ versionCode, latestVersion, apkUrl, isForceUpdate, changelog }) {
+    const result = await dbQuery(
+      `UPDATE app_versions
+       SET version_code = COALESCE($1, version_code),
+           latest_version = COALESCE($2, latest_version),
+           apk_url = COALESCE($3, apk_url),
+           is_force_update = COALESCE($4, is_force_update),
+           changelog = COALESCE($5, changelog),
+           updated_at = NOW()
+       WHERE id = 'ver_1'
+       RETURNING id, version_code, latest_version, apk_url, is_force_update, changelog`,
+      [versionCode, latestVersion, apkUrl, isForceUpdate, changelog]
+    );
+    return result.rows[0] || null;
+  },
+};

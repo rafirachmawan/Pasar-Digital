@@ -14,7 +14,6 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system/legacy';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { AppTextField } from '../../../core/components/AppTextField';
@@ -44,7 +43,7 @@ export function UploadProductScreen() {
     name: string;
     sizeMb: number;
     mime?: string;
-    base64?: string;
+    uri?: string;
   } | null>(null);
   const [previewUri, setPreviewUri] = useState<string | null>(null);
   const [previewBase64, setPreviewBase64] = useState<string | undefined>();
@@ -71,18 +70,11 @@ export function UploadProductScreen() {
       setFileFormat(ext);
     }
 
-    let base64: string | undefined;
-    if (Platform.OS !== 'web' && asset.uri) {
-      base64 = await FileSystem.readAsStringAsync(asset.uri, {
-        encoding: FileSystem.EncodingType.Base64,
-      });
-    }
-
     setSelectedFile({
       name: asset.name,
       sizeMb: Math.max(0.1, sizeMb),
       mime: asset.mimeType,
-      base64,
+      uri: asset.uri,
     });
   };
 
@@ -107,6 +99,27 @@ export function UploadProductScreen() {
     setError(null);
     setIsSubmitting(true);
     try {
+      let uploadedFileKey: string | undefined;
+      if (selectedFile?.uri) {
+        const mime = selectedFile.mime || 'application/octet-stream';
+        const presign = await productApi.presignUpload({
+          file_format: fileFormat,
+          file_size_mb: selectedFile.sizeMb,
+          file_mime: mime,
+        });
+        const localRes = await fetch(selectedFile.uri);
+        const fileBlob = await localRes.blob();
+        const uploadRes = await fetch(presign.upload_url, {
+          method: presign.method || 'PUT',
+          headers: presign.headers || { 'Content-Type': mime },
+          body: fileBlob,
+        });
+        if (!uploadRes.ok) {
+          throw new Error('Gagal mengunggah file ke Object Storage');
+        }
+        uploadedFileKey = presign.file_key;
+      }
+
       await productApi.createProduct({
         title: title.trim(),
         description: description.trim(),
@@ -114,7 +127,7 @@ export function UploadProductScreen() {
         category_id: categoryId,
         file_format: fileFormat,
         file_size_mb: selectedFile?.sizeMb,
-        file_base64: selectedFile?.base64,
+        file_key: uploadedFileKey,
         file_mime: selectedFile?.mime,
         preview_base64: previewBase64,
       });

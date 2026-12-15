@@ -42,6 +42,7 @@ export function HomeScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const user = useAuthStore((s) => s.user);
+  const searchFocusTrigger = useAuthStore((s) => s.searchFocusTrigger);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
@@ -50,6 +51,7 @@ export function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const bannerScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -82,6 +84,15 @@ export function HomeScreen() {
   useEffect(() => {
     loadHome();
   }, [loadHome]);
+
+  useEffect(() => {
+    if (searchFocusTrigger > 0) {
+      const id = setTimeout(() => {
+        searchInputRef.current?.focus();
+      }, 150);
+      return () => clearTimeout(id);
+    }
+  }, [searchFocusTrigger]);
 
   const products = feed?.products ?? [];
   const banners = feed?.banners ?? [];
@@ -168,6 +179,7 @@ export function HomeScreen() {
                     color={Colors.textSecondary}
                   />
                   <TextInput
+                    ref={searchInputRef}
                     value={search}
                     onChangeText={setSearch}
                     onSubmitEditing={() => loadHome()}

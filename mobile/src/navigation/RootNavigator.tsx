@@ -3,6 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AppConfig } from '../core/config/appConfig';
+import { AppLoadingView } from '../core/components/StateViews';
 import { Colors } from '../core/theme';
 import {
   AppVersionInfo,
@@ -31,7 +32,7 @@ export type RootStackParamList = {
   MainTabs: undefined;
   Login: undefined;
   ProductDetail: { productId: string };
-  Checkout: { product: ProductItem };
+  Checkout: { product?: ProductItem; orderId?: string };
   StoreProfile: { storeId: string };
   OpenStore: undefined;
   SellerDashboard: undefined;
@@ -58,11 +59,16 @@ function MainTabs() {
 }
 
 export function RootNavigator() {
-  const { user, hasEnteredApp, enterAsGuest } = useAuthStore();
+  const { user, hasEnteredApp, isHydrated, hydrateSession, enterAsGuest } =
+    useAuthStore();
   const [showAuthFromWelcome, setShowAuthFromWelcome] = useState(false);
   const [pendingUpdate, setPendingUpdate] = useState<AppVersionInfo | null>(
     null
   );
+
+  useEffect(() => {
+    void hydrateSession();
+  }, [hydrateSession]);
 
   useEffect(() => {
     appVersionApi
@@ -74,6 +80,10 @@ export function RootNavigator() {
       })
       .catch(() => {});
   }, []);
+
+  if (!isHydrated) {
+    return <AppLoadingView />;
+  }
 
   if (!hasEnteredApp && !user) {
     if (showAuthFromWelcome) {

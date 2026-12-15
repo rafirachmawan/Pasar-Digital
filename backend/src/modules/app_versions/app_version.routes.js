@@ -1,15 +1,18 @@
-import { query } from '../../core/db.js';
 import { sendError, sendSuccess } from '../../core/response.js';
+import { ServiceError } from '../auth/auth.service.js';
+import { appVersionService } from './app_version.service.js';
 
 export function registerAppVersionRoutes(router) {
   router.get('/api/app-version', async ({ res }) => {
-    const result = await query(
-      'SELECT id, version_code, latest_version, apk_url, is_force_update, changelog FROM app_versions ORDER BY updated_at DESC LIMIT 1'
-    );
-    if (!result.rows[0]) {
-      sendError(res, 404, 'Data versi aplikasi belum tersedia', 'NOT_FOUND');
-      return;
+    try {
+      const version = await appVersionService.getLatest();
+      sendSuccess(res, 200, 'Versi aplikasi berhasil diambil', version);
+    } catch (err) {
+      if (err instanceof ServiceError) {
+        sendError(res, err.statusCode, err.message, err.errorCode);
+        return;
+      }
+      throw err;
     }
-    sendSuccess(res, 200, 'Versi aplikasi berhasil diambil', result.rows[0]);
   });
 }

@@ -1,4 +1,4 @@
-import { apiPost } from '../../../core/network/apiClient';
+import { apiGet, apiPost } from '../../../core/network/apiClient';
 import { ProductItem } from '../../home/api/homeTypes';
 
 export interface OrderModel {
@@ -22,6 +22,9 @@ export interface CreateOrderResponse {
 export const checkoutApi = {
   createOrder: (payload: { product_id: string; payment_method: 'QRIS' | 'VA' }) =>
     apiPost<CreateOrderResponse>('/orders', payload),
+
+  getOrder: (orderId: string) =>
+    apiGet<CreateOrderResponse>(`/orders/${orderId}`),
 
   simulatePay: (orderId: string) =>
     apiPost<{ order: OrderModel; entitlement_granted: boolean }>(

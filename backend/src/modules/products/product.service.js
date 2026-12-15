@@ -1,4 +1,4 @@
-import { uploadObject } from '../../core/storage.js';
+import { getSignedUploadUrl, uploadObject } from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
 import { productRepository } from './product.repository.js';
 
@@ -37,6 +37,44 @@ export const productService = {
     };
   },
 
+  async createPresignedUpload(userId, body) {
+    const store = await productRepository.findStoreByUserId(userId);
+    if (!store) {
+      throw new ServiceError(
+        403,
+        'Anda harus membuka toko terlebih dahulu',
+        'STORE_REQUIRED'
+      );
+    }
+
+    const { file_format, file_size_mb, file_mime } = body || {};
+    const sizeMb = Number(file_size_mb || 0);
+    if (sizeMb > 50) {
+      throw new ServiceError(
+        400,
+        'Ukuran file maksimal adalah 50MB',
+        'FILE_TOO_LARGE'
+      );
+    }
+
+    const ext = String(file_format || 'bin')
+      .toLowerCase()
+      .replace(/[^a-z0-9]/g, '') || 'bin';
+    const contentType = file_mime || 'application/octet-stream';
+    const key = `stores/${store.id}/prod_${Date.now()}_${Math.random()
+      .toString(36)
+      .slice(2, 8)}.${ext}`;
+
+    const signed = await getSignedUploadUrl(key, contentType, 300);
+    return {
+      upload_url: signed.url,
+      method: signed.method || 'PUT',
+      headers: signed.headers || { 'Content-Type': contentType },
+      file_key: key,
+      expires_in: 300,
+    };
+  },
+
   async createProduct(userId, body) {
     const store = await productRepository.findStoreByUserId(userId);
     if (!store) {
@@ -54,6 +92,7 @@ export const productService = {
       category_id,
       file_format,
       file_size_mb,
+      file_key: providedFileKey,
       file_base64,
       file_mime,
       preview_base64,
@@ -69,32 +108,52 @@ export const productService = {
 
     const id = `prod_${Date.now()}`;
     const formatUpper = String(file_format).toUpperCase();
-    const fileKey = `stores/${store.id}/${id}.${formatUpper.toLowerCase()}`;
+    let fileKey = `stores/${store.id}/${id}.${formatUpper.toLowerCase()}`;
+    let calculatedSizeMb = Number(file_size_mb || 4.2);
 
-    const fileBytes = file_base64
-      ? Buffer.from(String(file_base64), 'base64')
-      : Buffer.from(
-          `Digimart Product Asset\nTitle: ${String(title).trim()}\nFormat: ${formatUpper}\n`,
-          'utf8'
+    if (providedFileKey) {
+      const normalizedKey = String(providedFileKey);
+      if (!normalizedKey.startsWith(`stores/${store.id}/`)) {
+        throw new ServiceError(
+          403,
+          'Kunci file tidak valid untuk toko Anda',
+          'INVALID_FILE_KEY'
         );
+      }
+      if (calculatedSizeMb > 50) {
+        throw new ServiceError(
+          400,
+          'Ukuran file maksimal adalah 50MB',
+          'FILE_TOO_LARGE'
+        );
+      }
+      fileKey = normalizedKey;
+    } else {
+      const fileBytes = file_base64
+        ? Buffer.from(String(file_base64), 'base64')
+        : Buffer.from(
+            `Digimart Product Asset\nTitle: ${String(title).trim()}\nFormat: ${formatUpper}\n`,
+            'utf8'
+          );
 
-    const calculatedSizeMb = file_base64
-      ? Math.max(0.1, Number((fileBytes.length / (1024 * 1024)).toFixed(2)))
-      : Number(file_size_mb || 4.2);
+      calculatedSizeMb = file_base64
+        ? Math.max(0.1, Number((fileBytes.length / (1024 * 1024)).toFixed(2)))
+        : Number(file_size_mb || 4.2);
 
-    if (calculatedSizeMb > 50) {
-      throw new ServiceError(
-        400,
-        'Ukuran file maksimal adalah 50MB',
-        'FILE_TOO_LARGE'
+      if (calculatedSizeMb > 50) {
+        throw new ServiceError(
+          400,
+          'Ukuran file maksimal adalah 50MB',
+          'FILE_TOO_LARGE'
+        );
+      }
+
+      await uploadObject(
+        fileKey,
+        fileBytes,
+        file_mime || 'application/octet-stream'
       );
     }
-
-    await uploadObject(
-      fileKey,
-      fileBytes,
-      file_mime || 'application/octet-stream'
-    );
 
     const previewUrls = preview_base64
       ? [`data:image/jpeg;base64,${preview_base64}`]

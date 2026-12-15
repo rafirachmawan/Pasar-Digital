@@ -89,13 +89,18 @@ export function OrderHistoryScreen() {
         }
         renderItem={({ item }) => {
           const isPaid = item.status === 'PAID';
+          const isPending = item.status === 'PENDING';
           return (
             <Pressable
-              onPress={() =>
+              onPress={() => {
+                if (isPending) {
+                  navigation.navigate('Checkout', { orderId: item.id });
+                  return;
+                }
                 navigation.navigate('ProductDetail', {
                   productId: item.product_id,
-                })
-              }
+                });
+              }}
               style={styles.card}
             >
               <View style={styles.topRow}>
