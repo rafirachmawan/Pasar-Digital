@@ -13,6 +13,14 @@ export const orderService = {
       throw new ServiceError(404, 'Produk tidak ditemukan', 'PRODUCT_NOT_FOUND');
     }
 
+    if (product.store_owner_id === buyerId) {
+      throw new ServiceError(
+        400,
+        'Anda tidak dapat membeli produk dari toko Anda sendiri',
+        'CANNOT_BUY_OWN_PRODUCT'
+      );
+    }
+
     const owned = await orderRepository.hasEntitlement(buyerId, product.id);
     if (owned) {
       throw new ServiceError(

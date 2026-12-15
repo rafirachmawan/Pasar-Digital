@@ -17,10 +17,26 @@ export interface StoreModel {
   balance?: number;
 }
 
+export interface StoreSaleItem {
+  id: string;
+  product_id: string;
+  product_title: string;
+  file_format: string;
+  amount: number;
+  payment_method: string;
+  status: string;
+  created_at: string;
+  paid_at?: string | null;
+  buyer_name: string;
+  buyer_email: string;
+}
+
 export interface SellerDashboardData {
   store: StoreModel;
   total_products: number;
   active_promos: number;
+  total_sales?: number;
+  sales?: StoreSaleItem[];
   products: ProductItem[];
 }
 

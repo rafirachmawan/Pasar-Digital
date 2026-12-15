@@ -24,6 +24,10 @@ export interface ProductItem {
   file_format: string;
   file_size_mb: number;
   preview_urls: string[];
+  is_active?: boolean;
+  sold_count?: number;
+  rating_avg?: number | null;
+  review_count?: number;
 }
 
 export interface HomeFeed {

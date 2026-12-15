@@ -3,6 +3,7 @@ import {
   Alert,
   FlatList,
   Image,
+  Modal,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -35,7 +36,7 @@ import {
 import { RootStackParamList } from "../../../navigation/RootNavigator";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { useCartStore } from "../../cart/hooks/useCartStore";
-import { homeApi } from "../api/homeApi";
+import { HomeSortOption, homeApi } from "../api/homeApi";
 import { HomeFeed, ProductItem } from "../api/homeTypes";
 import { HomeNavbar } from "./components/HomeNavbar";
 
@@ -61,7 +62,10 @@ export function HomeScreen() {
 
   const [feed, setFeed] = useState<HomeFeed | null>(null);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
+  const [sortOption, setSortOption] = useState<HomeSortOption>("newest");
+  const [showFilterModal, setShowFilterModal] = useState(false);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const bannerScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -73,6 +77,18 @@ export function HomeScreen() {
   const contentWidth = Math.min(width, 960);
   const bannerWidth = contentWidth - Spacing.lg * 2;
 
+  useEffect(() => {
+    const trimmed = search.trim();
+    if (!trimmed) {
+      setDebouncedSearch("");
+      return;
+    }
+    const timer = setTimeout(() => {
+      setDebouncedSearch(trimmed);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [search]);
+
   const loadHome = useCallback(
     async (refresh = false, silent = false) => {
       if (refresh) setIsRefreshing(true);
@@ -80,8 +96,9 @@ export function HomeScreen() {
       setError(null);
       try {
         const data = await homeApi.fetchHome({
-          q: search.trim() || undefined,
+          q: debouncedSearch || undefined,
           category: selectedCategory,
+          sort: sortOption,
         });
         setFeed(data);
       } catch (err) {
@@ -91,7 +108,7 @@ export function HomeScreen() {
         setIsRefreshing(false);
       }
     },
-    [search, selectedCategory],
+    [debouncedSearch, selectedCategory, sortOption],
   );
 
   useEffect(() => {
@@ -218,17 +235,22 @@ export function HomeScreen() {
                   ) : null}
                 </View>
                 <Pressable
-                  onPress={() => {
-                    setSearch("");
-                    setSelectedCategory("all");
-                  }}
+                  onPress={() => setShowFilterModal(true)}
                   style={styles.filterBtn}
+                  accessibilityLabel="Urutkan dan Filter"
                 >
                   <Ionicons
                     name="options-outline"
                     size={18}
-                    color={Colors.textPrimary}
+                    color={
+                      sortOption !== "newest" || selectedCategory !== "all"
+                        ? Colors.primary
+                        : Colors.textPrimary
+                    }
                   />
+                  {sortOption !== "newest" || selectedCategory !== "all" ? (
+                    <View style={styles.filterActiveDot} />
+                  ) : null}
                 </Pressable>
               </View>
 
@@ -341,7 +363,7 @@ export function HomeScreen() {
                           styles.categoryLabel,
                           active && styles.categoryLabelActive,
                         ]}
-                        numberOfLines={1}
+                        numberOfLines={2}
                       >
                         {cat.name}
                       </Text>
@@ -376,8 +398,17 @@ export function HomeScreen() {
                 price={item.price}
                 fileFormat={item.file_format}
                 imageUrl={item.preview_urls[0]}
+                soldCount={item.sold_count}
+                ratingAvg={item.rating_avg}
                 inCart={inCart}
                 onPressAdd={() => {
+                  if (user?.store_id && user.store_id === item.store_id) {
+                    Alert.alert(
+                      "Produk Toko Sendiri",
+                      "Anda tidak dapat membeli atau memasukkan produk dari toko Anda sendiri ke keranjang."
+                    );
+                    return;
+                  }
                   addToCart(item);
                 }}
                 onPress={() =>
@@ -388,6 +419,94 @@ export function HomeScreen() {
           );
         }}
       />
+
+      <Modal
+        visible={showFilterModal}
+        transparent
+        statusBarTranslucent
+        animationType="slide"
+        onRequestClose={() => setShowFilterModal(false)}
+      >
+        <Pressable
+          style={styles.modalOverlay}
+          onPress={() => setShowFilterModal(false)}
+        >
+          <Pressable
+            style={[
+              styles.modalSheet,
+              { paddingBottom: Math.max(insets.bottom, 16) + Spacing.md },
+            ]}
+            onPress={() => {}}
+          >
+            <View style={styles.sheetHandle} />
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>Urutkan & Filter Produk</Text>
+              <Pressable onPress={() => setShowFilterModal(false)} hitSlop={8}>
+                <Ionicons name="close" size={20} color={Colors.textSecondary} />
+              </Pressable>
+            </View>
+
+            {(
+              [
+                { id: "newest", label: "Terbaru", icon: "time-outline" },
+                {
+                  id: "price_asc",
+                  label: "Harga Termurah",
+                  icon: "arrow-down-outline",
+                },
+                {
+                  id: "price_desc",
+                  label: "Harga Termahal",
+                  icon: "arrow-up-outline",
+                },
+              ] as const
+            ).map((opt) => {
+              const active = sortOption === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  onPress={() => {
+                    setSortOption(opt.id);
+                    setShowFilterModal(false);
+                  }}
+                  style={[styles.sortRow, active && styles.sortRowActive]}
+                >
+                  <Ionicons
+                    name={opt.icon}
+                    size={18}
+                    color={active ? Colors.primary : Colors.textSecondary}
+                  />
+                  <Text
+                    style={[styles.sortLabel, active && styles.sortLabelActive]}
+                  >
+                    {opt.label}
+                  </Text>
+                  {active ? (
+                    <Ionicons
+                      name="checkmark-circle"
+                      size={18}
+                      color={Colors.primary}
+                    />
+                  ) : null}
+                </Pressable>
+              );
+            })}
+
+            <Pressable
+              onPress={() => {
+                setSearch("");
+                setDebouncedSearch("");
+                setSelectedCategory("all");
+                setSortOption("newest");
+                setShowFilterModal(false);
+              }}
+              style={styles.resetFilterBtn}
+            >
+              <Text style={styles.resetFilterText}>Reset Semua Filter</Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -545,7 +664,7 @@ const styles = StyleSheet.create({
   },
   categoryItem: {
     alignItems: "center",
-    width: 70,
+    width: 78,
     gap: 6,
   },
   categoryTile: {
@@ -592,5 +711,84 @@ const styles = StyleSheet.create({
   },
   gridItem: {
     flex: 1,
+  },
+  filterActiveDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 7,
+    height: 7,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+  },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.56)",
+    justifyContent: "flex-end",
+  },
+  modalSheet: {
+    backgroundColor: Colors.background,
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    gap: Spacing.sm,
+    width: "100%",
+    maxWidth: 540,
+    alignSelf: "center",
+    ...Shadows.card,
+  },
+  sheetHandle: {
+    width: 40,
+    height: 4,
+    borderRadius: Radius.pill,
+    backgroundColor: "#CBD5E1",
+    alignSelf: "center",
+    marginBottom: 4,
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: Spacing.xs,
+  },
+  modalTitle: {
+    ...Typography.headingMedium,
+    fontSize: 16,
+  },
+  sortRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.md,
+    padding: Spacing.md,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.surface,
+  },
+  sortRowActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  sortLabel: {
+    flex: 1,
+    ...Typography.bodyMedium,
+    fontSize: 14,
+  },
+  sortLabelActive: {
+    color: Colors.primaryDark,
+    fontWeight: "700",
+  },
+  resetFilterBtn: {
+    marginTop: Spacing.xs,
+    paddingVertical: 10,
+    alignItems: "center",
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  resetFilterText: {
+    ...Typography.captionBold,
+    color: Colors.textSecondary,
   },
 });

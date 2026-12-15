@@ -28,6 +28,9 @@ export const productService = {
       preview_urls: row.preview_urls,
       is_active: row.is_active,
       created_at: row.created_at,
+      sold_count: row.sold_count ?? 0,
+      rating_avg: row.rating_avg ?? null,
+      review_count: row.review_count ?? 0,
       store: {
         id: row.store_id,
         name: row.store_name,
@@ -96,6 +99,7 @@ export const productService = {
       file_base64,
       file_mime,
       preview_base64,
+      preview_base64_list,
     } = body;
 
     if (!title || !price || !category_id || !file_format) {
@@ -155,9 +159,18 @@ export const productService = {
       );
     }
 
-    const previewUrls = preview_base64
-      ? [`data:image/jpeg;base64,${preview_base64}`]
-      : [`https://picsum.photos/seed/${id}/800/600`];
+    const base64Previews = Array.isArray(preview_base64_list)
+      ? preview_base64_list
+          .filter((item) => typeof item === 'string' && item.length > 0)
+          .slice(0, 5)
+      : [];
+
+    const previewUrls =
+      base64Previews.length > 0
+        ? base64Previews.map((b64) => `data:image/jpeg;base64,${b64}`)
+        : preview_base64
+          ? [`data:image/jpeg;base64,${preview_base64}`]
+          : [`https://picsum.photos/seed/${id}/800/600`];
 
     const created = await productRepository.create({
       id,
@@ -177,5 +190,66 @@ export const productService = {
       store_name: store.name,
       store_logo: store.logo_url,
     };
+  },
+
+  async updateProduct(userId, productId, body) {
+    const store = await productRepository.findStoreByUserId(userId);
+    if (!store) {
+      throw new ServiceError(403, 'Anda belum memiliki toko', 'STORE_REQUIRED');
+    }
+
+    const updated = await productRepository.updateByIdAndStore(productId, store.id, {
+      title: body?.title !== undefined ? String(body.title).trim() : null,
+      description:
+        body?.description !== undefined ? String(body.description).trim() : null,
+      price: body?.price !== undefined ? Number(body.price) : null,
+      categoryId:
+        body?.category_id !== undefined ? String(body.category_id) : null,
+      isActive:
+        body?.is_active !== undefined ? Boolean(body.is_active) : null,
+    });
+
+    if (!updated) {
+      throw new ServiceError(
+        404,
+        'Produk tidak ditemukan di toko Anda',
+        'PRODUCT_NOT_FOUND'
+      );
+    }
+
+    return {
+      ...updated,
+      store_name: store.name,
+      store_logo: store.logo_url,
+    };
+  },
+
+  async listReviews(productId) {
+    return productRepository.findReviewsByProductId(productId);
+  },
+
+  async submitReview(userId, productId, body) {
+    const entitled = await productRepository.hasEntitlement(userId, productId);
+    if (!entitled) {
+      throw new ServiceError(
+        403,
+        'Hanya pembeli yang sudah membeli produk ini yang dapat memberi ulasan',
+        'REVIEW_FORBIDDEN'
+      );
+    }
+
+    const rating = Number(body?.rating || 0);
+    if (rating < 1 || rating > 5) {
+      throw new ServiceError(400, 'Rating harus antara 1 sampai 5', 'VALIDATION_ERROR');
+    }
+
+    const comment = String(body?.comment || '').trim();
+    return productRepository.upsertReview({
+      id: `rev_${Date.now()}`,
+      productId,
+      userId,
+      rating: Math.round(rating),
+      comment,
+    });
   },
 };

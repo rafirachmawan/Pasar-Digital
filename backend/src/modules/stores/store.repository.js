@@ -38,6 +38,22 @@ export const storeRepository = {
     return result.rows[0]?.cnt ?? 0;
   },
 
+  async findSalesByStoreId(storeId) {
+    const result = await dbQuery(
+      `SELECT o.id, o.product_id, p.title AS product_title, p.file_format,
+              o.amount, o.payment_method, o.status, o.created_at, o.paid_at,
+              u.name AS buyer_name, u.email AS buyer_email
+       FROM orders o
+       JOIN products p ON p.id = o.product_id
+       JOIN users u ON u.id = o.buyer_id
+       WHERE o.store_id = $1
+       ORDER BY o.created_at DESC
+       LIMIT 50`,
+      [storeId]
+    );
+    return result.rows;
+  },
+
   async existsByUserId(userId) {
     const result = await dbQuery(
       'SELECT id FROM stores WHERE user_id = $1 LIMIT 1',
@@ -60,5 +76,18 @@ export const storeRepository = {
       );
       return insertRes.rows[0];
     });
+  },
+
+  async updateStoreByUserId(userId, { name, description, bankInfo }) {
+    const result = await dbQuery(
+      `UPDATE stores
+       SET name = COALESCE($1, name),
+           description = COALESCE($2, description),
+           bank_info = COALESCE($3::jsonb, bank_info)
+       WHERE user_id = $4
+       RETURNING id, user_id, name, slug, description, logo_url, bank_info, balance`,
+      [name, description, bankInfo ? JSON.stringify(bankInfo) : null, userId]
+    );
+    return result.rows[0] || null;
   },
 };

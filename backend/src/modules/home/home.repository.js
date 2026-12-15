@@ -20,7 +20,7 @@ export const homeRepository = {
     return res.rows;
   },
 
-  async searchProducts({ search, category }) {
+  async searchProducts({ search, category, sort = 'newest' }) {
     const conditions = ['p.is_active = TRUE'];
     const params = [];
 
@@ -37,14 +37,24 @@ export const homeRepository = {
       );
     }
 
+    let orderBy = 'p.created_at DESC';
+    if (sort === 'price_asc') {
+      orderBy = 'p.price ASC, p.created_at DESC';
+    } else if (sort === 'price_desc') {
+      orderBy = 'p.price DESC, p.created_at DESC';
+    }
+
     const res = await query(
       `SELECT p.id, p.store_id, s.name AS store_name, s.logo_url AS store_logo,
               p.category_id, p.title, p.description, p.price, p.file_format,
-              p.file_size_mb, p.file_key, p.preview_urls, p.is_active, p.created_at
+              p.file_size_mb, p.file_key, p.preview_urls, p.is_active, p.created_at,
+              (SELECT COUNT(*)::int FROM orders o WHERE o.product_id = p.id AND o.status = 'PAID') AS sold_count,
+              (SELECT ROUND(AVG(pr.rating)::numeric, 1)::float FROM product_reviews pr WHERE pr.product_id = p.id) AS rating_avg,
+              (SELECT COUNT(*)::int FROM product_reviews pr WHERE pr.product_id = p.id) AS review_count
        FROM products p
        JOIN stores s ON s.id = p.store_id
        WHERE ${conditions.join(' AND ')}
-       ORDER BY p.created_at DESC`,
+       ORDER BY ${orderBy}`,
       params
     );
     return res.rows;

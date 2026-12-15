@@ -42,4 +42,15 @@ export function registerStoreRoutes(router) {
       handleErr(res, err);
     }
   });
+
+  router.post('/api/stores/me/update', async ({ req, body, res }) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    try {
+      const updated = await storeService.updateMyStore(user.id, body);
+      sendSuccess(res, 200, 'Profil toko berhasil diperbarui', updated);
+    } catch (err) {
+      handleErr(res, err);
+    }
+  });
 }

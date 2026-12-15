@@ -14,4 +14,7 @@ export const storeApi = {
 
   openStore: (payload: OpenStorePayload) =>
     apiPost<StoreModel>('/stores', payload),
+
+  updateMyStore: (payload: Partial<OpenStorePayload>) =>
+    apiPost<StoreModel>('/stores/me/update', payload),
 };

@@ -16,7 +16,12 @@ import {
   AppLoadingView,
 } from '../../../core/components/StateViews';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
-import { formatRupiah, formatShortDate } from '../../../core/utils/formatters';
+import {
+  formatRupiah,
+  formatRupiahInput,
+  formatShortDate,
+  parseRupiahInput,
+} from '../../../core/utils/formatters';
 import { WalletSummary, walletApi } from '../api/walletApi';
 
 export function WalletScreen() {
@@ -47,7 +52,7 @@ export function WalletScreen() {
   }, [loadWallet]);
 
   const handleWithdraw = async () => {
-    const amount = Number(amountInput.replace(/[^0-9]/g, ''));
+    const amount = parseRupiahInput(amountInput);
     if (amount < 50000) {
       Alert.alert('Nominal Tidak Valid', 'Minimal penarikan adalah Rp50.000.');
       return;
@@ -120,9 +125,9 @@ export function WalletScreen() {
             <View style={styles.withdrawCard}>
               <AppTextField
                 label="Nominal Penarikan (Minimal Rp50.000)"
-                placeholder="Contoh: 100000"
+                placeholder="Contoh: Rp100.000"
                 value={amountInput}
-                onChangeText={setAmountInput}
+                onChangeText={(text) => setAmountInput(formatRupiahInput(text))}
                 keyboardType="numeric"
                 leftIcon="cash-outline"
               />

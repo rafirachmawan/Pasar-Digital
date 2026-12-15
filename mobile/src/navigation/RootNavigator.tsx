@@ -11,6 +11,7 @@ import {
 } from '../features/app_version/api/appVersionApi';
 import { AppUpdateModal } from '../features/app_version/components/AppUpdateModal';
 import { useAuthStore } from '../features/auth/hooks/useAuthStore';
+import { useCartStore } from '../features/cart/hooks/useCartStore';
 import { LoginScreen } from '../features/auth/screens/LoginScreen';
 import { ProfileScreen } from '../features/auth/screens/ProfileScreen';
 import { WelcomeScreen } from '../features/auth/screens/WelcomeScreen';
@@ -21,12 +22,16 @@ import { HomeScreen } from '../features/home/screens/HomeScreen';
 import { LibraryScreen } from '../features/library/screens/LibraryScreen';
 import { OrderHistoryScreen } from '../features/orders/screens/OrderHistoryScreen';
 import { PriorityPromoScreen } from '../features/priority_promo/screens/PriorityPromoScreen';
+import { EditProductScreen } from '../features/product/screens/EditProductScreen';
 import { ProductDetailScreen } from '../features/product/screens/ProductDetailScreen';
 import { UploadProductScreen } from '../features/product/screens/UploadProductScreen';
+import { StoreModel } from '../features/store/api/storeTypes';
+import { EditStoreScreen } from '../features/store/screens/EditStoreScreen';
 import { OpenStoreScreen } from '../features/store/screens/OpenStoreScreen';
 import { SellerDashboardScreen } from '../features/store/screens/SellerDashboardScreen';
 import { StoreProfileScreen } from '../features/store/screens/StoreProfileScreen';
 import { WalletScreen } from '../features/wallet/screens/WalletScreen';
+import { WishlistScreen } from '../features/wishlist/screens/WishlistScreen';
 import { FloatingTabBar } from './FloatingTabBar';
 
 export type RootStackParamList = {
@@ -36,11 +41,14 @@ export type RootStackParamList = {
   Checkout: { product?: ProductItem; products?: ProductItem[]; orderId?: string };
   StoreProfile: { storeId: string };
   OpenStore: undefined;
+  EditStore: { store: StoreModel };
   SellerDashboard: undefined;
   UploadProduct: undefined;
+  EditProduct: { product: ProductItem };
   Wallet: undefined;
   PriorityPromo: undefined;
   OrderHistory: undefined;
+  Wishlist: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -63,6 +71,7 @@ function MainTabs() {
 export function RootNavigator() {
   const { user, hasEnteredApp, isHydrated, hydrateSession, enterAsGuest } =
     useAuthStore();
+  const hydrateCart = useCartStore((s) => s.hydrateCart);
   const [showAuthFromWelcome, setShowAuthFromWelcome] = useState(false);
   const [pendingUpdate, setPendingUpdate] = useState<AppVersionInfo | null>(
     null
@@ -70,7 +79,8 @@ export function RootNavigator() {
 
   useEffect(() => {
     void hydrateSession();
-  }, [hydrateSession]);
+    void hydrateCart();
+  }, [hydrateSession, hydrateCart]);
 
   useEffect(() => {
     appVersionApi
@@ -190,6 +200,21 @@ export function RootNavigator() {
             name="OrderHistory"
             component={OrderHistoryScreen}
             options={{ title: 'Riwayat Pesanan' }}
+          />
+          <Stack.Screen
+            name="Wishlist"
+            component={WishlistScreen}
+            options={{ title: 'Produk Favorit' }}
+          />
+          <Stack.Screen
+            name="EditProduct"
+            component={EditProductScreen}
+            options={{ title: 'Edit Produk' }}
+          />
+          <Stack.Screen
+            name="EditStore"
+            component={EditStoreScreen}
+            options={{ title: 'Edit Profil Toko' }}
           />
         </Stack.Navigator>
       </NavigationContainer>

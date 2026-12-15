@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Alert,
   FlatList,
   Image,
   Pressable,
@@ -220,6 +221,16 @@ export function CartScreen() {
                     return;
                   }
                   if (selectedItems.length === 0) return;
+                  const ownItem = selectedItems.find(
+                    (i) => user.store_id && i.store_id === user.store_id
+                  );
+                  if (ownItem) {
+                    Alert.alert(
+                      'Produk Toko Sendiri',
+                      `"${ownItem.title}" adalah produk toko Anda sendiri. Hapus centangnya sebelum checkout.`
+                    );
+                    return;
+                  }
                   navigation.navigate('Checkout', {
                     products: selectedItems,
                   });

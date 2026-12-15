@@ -10,9 +10,21 @@ export const adminRepository = {
   },
 
   async getOverviewStats() {
-    const [users, stores, products, pendingWd, orders] = await Promise.all([
+    const [
+      users,
+      stores,
+      products,
+      pendingWd,
+      orders,
+      activeBanners,
+      categoryBreakdown,
+      topStores,
+      recentOrders,
+    ] = await Promise.all([
       dbQuery('SELECT COUNT(*)::int AS cnt FROM users'),
-      dbQuery('SELECT COUNT(*)::int AS cnt FROM stores'),
+      dbQuery(
+        'SELECT COUNT(*)::int AS cnt, COALESCE(SUM(balance), 0)::bigint AS total_balance FROM stores'
+      ),
       dbQuery(
         'SELECT COUNT(*)::int AS total, COUNT(*) FILTER (WHERE is_active)::int AS active FROM products'
       ),
@@ -22,17 +34,61 @@ export const adminRepository = {
       dbQuery(
         "SELECT COUNT(*)::int AS cnt, COALESCE(SUM(amount), 0)::bigint AS gmv FROM orders WHERE status = 'PAID'"
       ),
+      dbQuery(
+        "SELECT COUNT(*)::int AS cnt FROM priority_subscriptions WHERE status = 'ACTIVE' AND end_date > NOW()"
+      ),
+      dbQuery(
+        `SELECT c.id AS category_id, c.name AS category_name,
+                COUNT(p.id)::int AS product_count
+         FROM categories c
+         LEFT JOIN products p ON p.category_id = c.id AND p.is_active = TRUE
+         WHERE c.id <> 'all'
+         GROUP BY c.id, c.name
+         ORDER BY product_count DESC, c.name ASC`
+      ),
+      dbQuery(
+        `SELECT s.id, s.name, u.email AS owner_email, s.balance,
+                (SELECT COUNT(*)::int FROM products p WHERE p.store_id = s.id) AS product_count,
+                (SELECT COUNT(*)::int FROM orders o WHERE o.store_id = s.id AND o.status = 'PAID') AS paid_orders,
+                (SELECT COALESCE(SUM(o.amount), 0)::bigint FROM orders o WHERE o.store_id = s.id AND o.status = 'PAID') AS revenue
+         FROM stores s
+         JOIN users u ON u.id = s.user_id
+         ORDER BY revenue DESC, s.balance DESC
+         LIMIT 6`
+      ),
+      dbQuery(
+        `SELECT o.id, p.title AS product_title, s.name AS store_name,
+                u.name AS buyer_name, o.amount, o.payment_method, o.status, o.created_at
+         FROM orders o
+         JOIN products p ON p.id = o.product_id
+         JOIN stores s ON s.id = o.store_id
+         JOIN users u ON u.id = o.buyer_id
+         ORDER BY o.created_at DESC
+         LIMIT 6`
+      ),
     ]);
 
     return {
       total_users: users.rows[0].cnt,
       total_stores: stores.rows[0].cnt,
+      total_store_balance: Number(stores.rows[0].total_balance),
       total_products: products.rows[0].total,
       active_products: products.rows[0].active,
       pending_withdraw_count: pendingWd.rows[0].cnt,
-      pending_withdraw_amount: pendingWd.rows[0].total_amount,
+      pending_withdraw_amount: Number(pendingWd.rows[0].total_amount),
       total_paid_orders: orders.rows[0].cnt,
-      total_gmv: orders.rows[0].gmv,
+      total_gmv: Number(orders.rows[0].gmv),
+      active_priority_banners: activeBanners.rows[0].cnt,
+      category_breakdown: categoryBreakdown.rows,
+      top_stores: topStores.rows.map((r) => ({
+        ...r,
+        balance: Number(r.balance),
+        revenue: Number(r.revenue),
+      })),
+      recent_orders: recentOrders.rows.map((r) => ({
+        ...r,
+        amount: Number(r.amount),
+      })),
     };
   },
 

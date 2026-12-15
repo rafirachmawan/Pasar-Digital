@@ -30,7 +30,8 @@ export const orderRepository = {
 
   async findActiveProduct(productId) {
     const res = await query(
-      `SELECT p.id, p.store_id, s.name AS store_name, p.category_id, p.title, p.description,
+      `SELECT p.id, p.store_id, s.user_id AS store_owner_id, s.name AS store_name,
+              p.category_id, p.title, p.description,
               p.price, p.file_format, p.file_size_mb, p.file_key, p.preview_urls
        FROM products p
        JOIN stores s ON s.id = p.store_id

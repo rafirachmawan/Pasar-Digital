@@ -1,11 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -14,20 +17,31 @@ import { AppButton } from '../../../core/components/AppButton';
 import { FormatBadge } from '../../../core/components/FormatBadge';
 import { AppErrorView, AppLoadingView } from '../../../core/components/StateViews';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
-import { formatRupiah } from '../../../core/utils/formatters';
+import { formatRupiah, formatShortDate } from '../../../core/utils/formatters';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
 import { useAuthStore } from '../../auth/hooks/useAuthStore';
 import { useCartStore } from '../../cart/hooks/useCartStore';
-import { ProductDetail, productApi } from '../api/productApi';
+import { libraryApi } from '../../library/api/libraryApi';
+import { useWishlistStore } from '../../wishlist/hooks/useWishlistStore';
+import { ProductDetail, ProductReview, productApi } from '../api/productApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ProductDetail'>;
 
 export function ProductDetailScreen({ route, navigation }: Props) {
   const { productId } = route.params;
+  const { width } = useWindowDimensions();
   const user = useAuthStore((s) => s.user);
   const cartItems = useCartStore((s) => s.items);
   const addToCart = useCartStore((s) => s.addItem);
+  const wishlisted = useWishlistStore((s) => s.isWishlisted(productId));
+  const toggleWishlist = useWishlistStore((s) => s.toggleItem);
   const [product, setProduct] = useState<ProductDetail | null>(null);
+  const [activePreviewIdx, setActivePreviewIdx] = useState(0);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [isSubmittingReview, setIsSubmittingReview] = useState(false);
+  const [isOwned, setIsOwned] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,8 +49,14 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     setIsLoading(true);
     setError(null);
     try {
-      const data = await productApi.fetchDetail(productId);
+      const [data, reviewList, entitlements] = await Promise.all([
+        productApi.fetchDetail(productId),
+        productApi.fetchReviews(productId).catch(() => []),
+        user ? libraryApi.fetchMyEntitlements().catch(() => []) : Promise.resolve([]),
+      ]);
       setProduct(data);
+      setReviews(reviewList);
+      setIsOwned(entitlements.some((e) => e.product_id === data.id));
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Gagal memuat detail produk'
@@ -44,7 +64,7 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     } finally {
       setIsLoading(false);
     }
-  }, [productId]);
+  }, [productId, user]);
 
   useEffect(() => {
     loadDetail();
@@ -69,8 +89,10 @@ export function ProductDetailScreen({ route, navigation }: Props) {
     );
   }
 
-  const previewUrl = product.preview_urls[0];
+  const previewUrls = product.preview_urls ?? [];
+  const mediaWidth = Math.min(width - Spacing.lg * 2, 640);
   const inCart = cartItems.some((c) => c.id === product.id);
+  const isOwnProduct = Boolean(user?.store_id && user.store_id === product.store_id);
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
@@ -86,22 +108,41 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         <Text style={styles.topBarTitle} numberOfLines={1}>
           Detail Produk
         </Text>
-        <Pressable
-          onPress={() =>
-            navigation.navigate('MainTabs', { screen: 'Cart' } as never)
-          }
-          style={({ pressed }) => [styles.circleIconBtn, pressed && styles.pressed]}
-          accessibilityLabel="Keranjang"
-        >
-          <Ionicons name="cart-outline" size={20} color={Colors.textPrimary} />
-          {cartItems.length > 0 ? (
-            <View style={styles.cartBadge}>
-              <Text style={styles.cartBadgeText}>
-                {cartItems.length > 9 ? '9+' : cartItems.length}
-              </Text>
-            </View>
-          ) : null}
-        </Pressable>
+        <View style={styles.topBarRight}>
+          <Pressable
+            onPress={() => {
+              if (!user) {
+                navigation.navigate('Login');
+                return;
+              }
+              void toggleWishlist(product);
+            }}
+            style={({ pressed }) => [styles.circleIconBtn, pressed && styles.pressed]}
+            accessibilityLabel="Favorit"
+          >
+            <Ionicons
+              name={wishlisted ? 'heart' : 'heart-outline'}
+              size={20}
+              color={wishlisted ? '#EF4444' : Colors.textPrimary}
+            />
+          </Pressable>
+          <Pressable
+            onPress={() =>
+              navigation.navigate('MainTabs', { screen: 'Cart' } as never)
+            }
+            style={({ pressed }) => [styles.circleIconBtn, pressed && styles.pressed]}
+            accessibilityLabel="Keranjang"
+          >
+            <Ionicons name="cart-outline" size={20} color={Colors.textPrimary} />
+            {cartItems.length > 0 ? (
+              <View style={styles.cartBadge}>
+                <Text style={styles.cartBadgeText}>
+                  {cartItems.length > 9 ? '9+' : cartItems.length}
+                </Text>
+              </View>
+            ) : null}
+          </Pressable>
+        </View>
       </View>
 
       <ScrollView
@@ -111,9 +152,30 @@ export function ProductDetailScreen({ route, navigation }: Props) {
         <View style={styles.innerMax}>
           {/* Full-Width Preview Media Card */}
           <View style={styles.mediaCard}>
-            {previewUrl ? (
+            {previewUrls.length > 1 ? (
+              <ScrollView
+                horizontal
+                pagingEnabled
+                showsHorizontalScrollIndicator={false}
+                onMomentumScrollEnd={(e) => {
+                  const idx = Math.round(
+                    e.nativeEvent.contentOffset.x / Math.max(mediaWidth, 1)
+                  );
+                  setActivePreviewIdx(idx);
+                }}
+              >
+                {previewUrls.map((url, idx) => (
+                  <Image
+                    key={`${url}-${idx}`}
+                    source={{ uri: url }}
+                    style={{ width: mediaWidth, height: '100%' }}
+                    resizeMode="cover"
+                  />
+                ))}
+              </ScrollView>
+            ) : previewUrls[0] ? (
               <Image
-                source={{ uri: previewUrl }}
+                source={{ uri: previewUrls[0] }}
                 style={styles.previewImage}
                 resizeMode="cover"
               />
@@ -127,6 +189,13 @@ export function ProductDetailScreen({ route, navigation }: Props) {
             <View style={styles.mediaFormatOverlay}>
               <FormatBadge format={product.file_format} accent />
             </View>
+            {previewUrls.length > 1 ? (
+              <View style={styles.mediaCountOverlay}>
+                <Text style={styles.mediaCountText}>
+                  {activePreviewIdx + 1}/{previewUrls.length}
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           {/* Price & Title Card */}
@@ -153,8 +222,16 @@ export function ProductDetailScreen({ route, navigation }: Props) {
                   {product.category_name ?? product.category_id}
                 </Text>
               </View>
+              {product.rating_avg ? (
+                <View style={styles.inlineStat}>
+                  <Ionicons name="star" size={13} color="#F59E0B" />
+                  <Text style={styles.inlineStatText}>
+                    {product.rating_avg} ({product.review_count ?? 0})
+                  </Text>
+                </View>
+              ) : null}
               <Text style={styles.sizeHint}>
-                • Ukuran {product.file_size_mb.toFixed(1)} MB
+                • Terjual {product.sold_count ?? 0}
               </Text>
             </View>
           </View>
@@ -214,6 +291,97 @@ export function ProductDetailScreen({ route, navigation }: Props) {
             <Text style={styles.sectionTitle}>Deskripsi Produk</Text>
             <Text style={styles.descText}>{product.description}</Text>
           </View>
+
+          {/* Reviews Card */}
+          <View style={styles.descCard}>
+            <View style={styles.reviewHeaderRow}>
+              <Text style={styles.sectionTitle}>
+                Ulasan Pembeli ({reviews.length})
+              </Text>
+              {product.rating_avg ? (
+                <View style={styles.inlineStat}>
+                  <Ionicons name="star" size={14} color="#F59E0B" />
+                  <Text style={styles.inlineStatText}>{product.rating_avg}</Text>
+                </View>
+              ) : null}
+            </View>
+
+            {isOwned ? (
+              <View style={styles.reviewForm}>
+                <Text style={styles.reviewFormLabel}>Beri Rating & Ulasan Anda</Text>
+                <View style={styles.starsRow}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <Pressable
+                      key={star}
+                      onPress={() => setReviewRating(star)}
+                      hitSlop={6}
+                    >
+                      <Ionicons
+                        name={star <= reviewRating ? 'star' : 'star-outline'}
+                        size={24}
+                        color={star <= reviewRating ? '#F59E0B' : '#CBD5E1'}
+                      />
+                    </Pressable>
+                  ))}
+                </View>
+                <TextInput
+                  value={reviewComment}
+                  onChangeText={setReviewComment}
+                  placeholder="Tulis pengalaman Anda menggunakan aset digital ini..."
+                  placeholderTextColor={Colors.textSecondary}
+                  multiline
+                  style={styles.reviewInput}
+                />
+                <AppButton
+                  label="Kirim Ulasan"
+                  iconName="send-outline"
+                  isLoading={isSubmittingReview}
+                  onPress={async () => {
+                    setIsSubmittingReview(true);
+                    try {
+                      await productApi.submitReview(product.id, {
+                        rating: reviewRating,
+                        comment: reviewComment.trim(),
+                      });
+                      setReviewComment('');
+                      await loadDetail();
+                    } catch (err) {
+                      Alert.alert(
+                        'Gagal Mengirim',
+                        err instanceof Error ? err.message : 'Gagal menyimpan ulasan'
+                      );
+                    } finally {
+                      setIsSubmittingReview(false);
+                    }
+                  }}
+                />
+              </View>
+            ) : null}
+
+            {reviews.length === 0 ? (
+              <Text style={styles.noReviewText}>
+                Belum ada ulasan untuk produk ini.
+              </Text>
+            ) : (
+              reviews.map((rev) => (
+                <View key={rev.id} style={styles.reviewItem}>
+                  <View style={styles.reviewTop}>
+                    <Text style={styles.reviewAuthor}>{rev.user_name}</Text>
+                    <View style={styles.inlineStat}>
+                      <Ionicons name="star" size={12} color="#F59E0B" />
+                      <Text style={styles.inlineStatText}>{rev.rating}</Text>
+                    </View>
+                  </View>
+                  {rev.comment ? (
+                    <Text style={styles.reviewComment}>{rev.comment}</Text>
+                  ) : null}
+                  <Text style={styles.reviewDate}>
+                    {formatShortDate(rev.created_at)}
+                  </Text>
+                </View>
+              ))
+            )}
+          </View>
         </View>
       </ScrollView>
 
@@ -233,35 +401,53 @@ export function ProductDetailScreen({ route, navigation }: Props) {
               color={Colors.textPrimary}
             />
           </Pressable>
-          <Pressable
-            onPress={() => {
-              if (inCart) {
-                navigation.navigate('MainTabs', { screen: 'Cart' } as never);
-                return;
-              }
-              addToCart(product);
-            }}
-            style={[styles.bottomIconBtn, inCart && styles.bottomCartAdded]}
-            accessibilityLabel="Tambah ke Keranjang"
-          >
-            <Ionicons
-              name={inCart ? 'checkmark-circle' : 'cart-outline'}
-              size={21}
-              color={inCart ? Colors.primary : Colors.textPrimary}
-            />
-          </Pressable>
-          <View style={styles.bottomCta}>
-            <AppButton
-              label={user ? 'Beli Sekarang' : 'Masuk untuk Membeli'}
-              iconName={user ? 'bag-check-outline' : 'log-in-outline'}
+          {!isOwnProduct && !isOwned ? (
+            <Pressable
               onPress={() => {
-                if (!user) {
-                  navigation.navigate('Login');
+                if (inCart) {
+                  navigation.navigate('MainTabs', { screen: 'Cart' } as never);
                   return;
                 }
-                navigation.navigate('Checkout', { product });
+                addToCart(product);
               }}
-            />
+              style={[styles.bottomIconBtn, inCart && styles.bottomCartAdded]}
+              accessibilityLabel="Tambah ke Keranjang"
+            >
+              <Ionicons
+                name={inCart ? 'checkmark-circle' : 'cart-outline'}
+                size={21}
+                color={inCart ? Colors.primary : Colors.textPrimary}
+              />
+            </Pressable>
+          ) : null}
+          <View style={styles.bottomCta}>
+            {isOwnProduct ? (
+              <AppButton
+                label="Kelola di Toko Saya"
+                iconName="storefront-outline"
+                onPress={() => navigation.navigate('SellerDashboard')}
+              />
+            ) : isOwned ? (
+              <AppButton
+                label="Sudah Dimiliki • Buka Koleksi"
+                iconName="folder-open-outline"
+                onPress={() =>
+                  navigation.navigate('MainTabs', { screen: 'Library' } as never)
+                }
+              />
+            ) : (
+              <AppButton
+                label={user ? 'Beli Sekarang' : 'Masuk untuk Membeli'}
+                iconName={user ? 'bag-check-outline' : 'log-in-outline'}
+                onPress={() => {
+                  if (!user) {
+                    navigation.navigate('Login');
+                    return;
+                  }
+                  navigation.navigate('Checkout', { product });
+                }}
+              />
+            )}
           </View>
         </View>
       </View>
@@ -291,6 +477,11 @@ const styles = StyleSheet.create({
   topBarTitle: {
     ...Typography.headingMedium,
     fontSize: 16,
+  },
+  topBarRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   circleIconBtn: {
     width: 38,
@@ -350,6 +541,20 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: Spacing.md,
     bottom: Spacing.md,
+  },
+  mediaCountOverlay: {
+    position: 'absolute',
+    right: Spacing.md,
+    bottom: Spacing.md,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: Radius.pill,
+  },
+  mediaCountText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   infoCard: {
     backgroundColor: Colors.background,
@@ -514,6 +719,75 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textSecondary,
     lineHeight: 22,
+  },
+  inlineStat: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+  },
+  inlineStatText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  reviewHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reviewForm: {
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  reviewFormLabel: {
+    ...Typography.captionBold,
+    color: Colors.textPrimary,
+  },
+  starsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  reviewInput: {
+    minHeight: 72,
+    backgroundColor: Colors.background,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    textAlignVertical: 'top',
+    ...Typography.body,
+    fontSize: 13,
+  },
+  noReviewText: {
+    ...Typography.caption,
+  },
+  reviewItem: {
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+    gap: 4,
+  },
+  reviewTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  reviewAuthor: {
+    ...Typography.bodyMedium,
+    fontSize: 13,
+  },
+  reviewComment: {
+    ...Typography.body,
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  reviewDate: {
+    fontSize: 11,
+    color: Colors.textSecondary,
   },
   bottomBar: {
     backgroundColor: Colors.background,

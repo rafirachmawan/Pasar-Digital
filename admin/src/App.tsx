@@ -29,14 +29,29 @@ type AdminTab =
   | 'priority'
   | 'app_version';
 
-const NAV_ITEMS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
-  { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
-  { id: 'stores', label: 'Toko & Produk', icon: Store },
-  { id: 'withdraws', label: 'Approval Withdraw', icon: Wallet },
-  { id: 'moderation', label: 'Moderasi Produk', icon: PackageCheck },
-  { id: 'categories', label: 'Kategori', icon: FolderTree },
-  { id: 'priority', label: 'Paket Prioritas', icon: Megaphone },
-  { id: 'app_version', label: 'Versi .apk', icon: Smartphone },
+interface NavGroup {
+  label: string;
+  items: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[];
+}
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    label: 'Utama',
+    items: [
+      { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
+      { id: 'stores', label: 'Toko & Produk', icon: Store },
+      { id: 'withdraws', label: 'Approval Withdraw', icon: Wallet },
+    ],
+  },
+  {
+    label: 'Katalog & Sistem',
+    items: [
+      { id: 'moderation', label: 'Moderasi Produk', icon: PackageCheck },
+      { id: 'categories', label: 'Kategori', icon: FolderTree },
+      { id: 'priority', label: 'Paket Prioritas', icon: Megaphone },
+      { id: 'app_version', label: 'Versi .apk', icon: Smartphone },
+    ],
+  },
 ];
 
 export function App() {
@@ -48,6 +63,10 @@ export function App() {
   if (!isAuthenticated) {
     return <AdminLoginPage onSuccess={() => setIsAuthenticated(true)} />;
   }
+
+  const activeLabel =
+    NAV_GROUPS.flatMap((g) => g.items).find((i) => i.id === activeTab)?.label ??
+    'Ringkasan';
 
   const renderPage = () => {
     switch (activeTab) {
@@ -76,47 +95,56 @@ export function App() {
             <ShieldCheck size={20} />
           </div>
           <div>
-            <div className="brand-title">Super Admin</div>
-            <div className="brand-sub">Digimart</div>
+            <div className="brand-title">Digimart</div>
+            <div className="brand-sub">Super Admin Console</div>
           </div>
         </div>
 
-        <nav className="nav-list">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`nav-item ${activeTab === item.id ? 'active' : ''}`}
-                onClick={() => setActiveTab(item.id)}
-              >
-                <Icon size={18} />
-                <span>{item.label}</span>
-              </button>
-            );
-          })}
+        <div className="nav-groups">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="nav-group">
+              <div className="nav-group-label">{group.label}</div>
+              <nav className="nav-list">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`nav-item ${isActive ? 'active' : ''}`}
+                      onClick={() => setActiveTab(item.id)}
+                    >
+                      <Icon size={17} />
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+          ))}
+        </div>
+
+        <div className="sidebar-footer">
           <button
             type="button"
-            className="nav-item"
+            className="nav-item nav-logout"
             onClick={() => {
               setAdminToken(null);
               setIsAuthenticated(false);
             }}
           >
-            <LogOut size={18} />
+            <LogOut size={17} />
             <span>Keluar</span>
           </button>
-        </nav>
+        </div>
       </aside>
 
       <main className="main-content">
         <header className="topbar">
           <div className="topbar-left">
             <span className="topbar-eyebrow">Digimart Console</span>
-            <span className="topbar-current">
-              {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
-            </span>
+            <span className="topbar-current">{activeLabel}</span>
           </div>
           <div className="topbar-badge">
             <ShieldCheck size={14} />

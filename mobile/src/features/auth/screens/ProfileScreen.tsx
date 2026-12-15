@@ -8,6 +8,7 @@ import { AppButton } from '../../../core/components/AppButton';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
 import { useCartStore } from '../../cart/hooks/useCartStore';
+import { useWishlistStore } from '../../wishlist/hooks/useWishlistStore';
 import { useAuthStore } from '../hooks/useAuthStore';
 
 export function ProfileScreen() {
@@ -16,6 +17,7 @@ export function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuthStore();
   const cartCount = useCartStore((s) => s.items.length);
+  const wishlistCount = useWishlistStore((s) => s.items.length);
 
   if (!user) {
     return (
@@ -247,6 +249,40 @@ export function ProfileScreen() {
               {cartCount > 0 ? (
                 <View style={styles.countPill}>
                   <Text style={styles.countPillText}>{cartCount}</Text>
+                </View>
+              ) : null}
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              onPress={() => navigation.navigate('Wishlist')}
+              style={({ pressed }) => [
+                styles.menuRow,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.menuIconBox}>
+                <Ionicons
+                  name="heart-outline"
+                  size={19}
+                  color={Colors.primary}
+                />
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Produk Favorit</Text>
+                <Text style={styles.menuSub}>
+                  Daftar produk yang Anda tandai dengan hati
+                </Text>
+              </View>
+              {wishlistCount > 0 ? (
+                <View style={styles.countPill}>
+                  <Text style={styles.countPillText}>{wishlistCount}</Text>
                 </View>
               ) : null}
               <Ionicons

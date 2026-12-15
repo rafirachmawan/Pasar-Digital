@@ -22,6 +22,7 @@ export interface CreateProductPayload {
   file_base64?: string;
   file_mime?: string;
   preview_base64?: string;
+  preview_base64_list?: string[];
 }
 
 export interface PresignUploadResponse {
@@ -30,6 +31,25 @@ export interface PresignUploadResponse {
   headers: Record<string, string>;
   file_key: string;
   expires_in: number;
+}
+
+export interface ProductReview {
+  id: string;
+  product_id: string;
+  user_id: string;
+  user_name: string;
+  user_avatar: string | null;
+  rating: number;
+  comment: string;
+  created_at: string;
+}
+
+export interface UpdateProductPayload {
+  title?: string;
+  description?: string;
+  price?: number;
+  category_id?: string;
+  is_active?: boolean;
 }
 
 export const productApi = {
@@ -44,4 +64,15 @@ export const productApi = {
 
   createProduct: (payload: CreateProductPayload) =>
     apiPost<ProductItem>('/products', payload),
+
+  updateProduct: (productId: string, payload: UpdateProductPayload) =>
+    apiPost<ProductItem>(`/products/${productId}/update`, payload),
+
+  fetchReviews: (productId: string) =>
+    apiGet<ProductReview[]>(`/products/${productId}/reviews`),
+
+  submitReview: (
+    productId: string,
+    payload: { rating: number; comment: string }
+  ) => apiPost<ProductReview>(`/products/${productId}/reviews`, payload),
 };

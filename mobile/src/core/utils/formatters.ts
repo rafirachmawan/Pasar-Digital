@@ -5,6 +5,19 @@ export function formatRupiah(amount: number): string {
   return `${isNegative ? '-' : ''}Rp${formatted}`;
 }
 
+export function formatRupiahInput(raw: string): string {
+  const digits = raw.replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  const cleaned = digits.replace(/^0+(?=\d)/, '');
+  const formatted = cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+  return `Rp${formatted}`;
+}
+
+export function parseRupiahInput(raw: string): number {
+  const digits = raw.replace(/[^0-9]/g, '');
+  return digits ? Number(digits) : 0;
+}
+
 export function formatShortDate(isoString: string): string {
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return isoString;

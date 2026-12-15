@@ -8,15 +8,20 @@ export const storeService = {
       throw new ServiceError(404, 'Anda belum memiliki toko', 'STORE_NOT_FOUND');
     }
 
-    const [products, activePromos] = await Promise.all([
+    const [products, activePromos, sales] = await Promise.all([
       storeRepository.findProductsByStoreId(store.id, false),
       storeRepository.countActivePromos(store.id),
+      storeRepository.findSalesByStoreId(store.id),
     ]);
+
+    const totalSales = sales.filter((s) => s.status === 'PAID').length;
 
     return {
       store,
       total_products: products.length,
       active_promos: activePromos,
+      total_sales: totalSales,
+      sales,
       products: products.map((p) => ({
         ...p,
         store_name: store.name,
@@ -73,6 +78,31 @@ export const storeService = {
       description: String(description || '').trim(),
       logoUrl,
       bankInfo: { bank_name, account_number, account_holder },
+    });
+  },
+
+  async updateMyStore(userId, body) {
+    const store = await storeRepository.findByUserId(userId);
+    if (!store) {
+      throw new ServiceError(404, 'Anda belum memiliki toko', 'STORE_NOT_FOUND');
+    }
+
+    const { name, description, bank_name, account_number, account_holder } =
+      body || {};
+    const existingBank = store.bank_info || {};
+    const nextBank =
+      bank_name || account_number || account_holder
+        ? {
+            bank_name: bank_name || existingBank.bank_name || '',
+            account_number: account_number || existingBank.account_number || '',
+            account_holder: account_holder || existingBank.account_holder || '',
+          }
+        : null;
+
+    return storeRepository.updateStoreByUserId(userId, {
+      name: name !== undefined ? String(name).trim() : null,
+      description: description !== undefined ? String(description).trim() : null,
+      bankInfo: nextBank,
     });
   },
 };

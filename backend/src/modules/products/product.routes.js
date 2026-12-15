@@ -51,4 +51,39 @@ export function registerProductRoutes(router) {
       throw err;
     }
   });
+
+  router.post('/api/products/:id/update', async ({ req, params, body, res }) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    try {
+      const updated = await productService.updateProduct(user.id, params.id, body);
+      sendSuccess(res, 200, 'Produk berhasil diperbarui', updated);
+    } catch (err) {
+      if (err instanceof ServiceError) {
+        sendError(res, err.statusCode, err.message, err.errorCode);
+        return;
+      }
+      throw err;
+    }
+  });
+
+  router.get('/api/products/:id/reviews', async ({ params, res }) => {
+    const reviews = await productService.listReviews(params.id);
+    sendSuccess(res, 200, 'Ulasan produk berhasil diambil', reviews);
+  });
+
+  router.post('/api/products/:id/reviews', async ({ req, params, body, res }) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    try {
+      const review = await productService.submitReview(user.id, params.id, body);
+      sendSuccess(res, 201, 'Ulasan Anda berhasil disimpan', review);
+    } catch (err) {
+      if (err instanceof ServiceError) {
+        sendError(res, err.statusCode, err.message, err.errorCode);
+        return;
+      }
+      throw err;
+    }
+  });
 }

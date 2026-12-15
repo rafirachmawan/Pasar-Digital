@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -23,6 +24,8 @@ import { PriorityPackage, priorityApi } from '../api/priorityApi';
 
 export function PriorityPromoScreen() {
   const navigation = useNavigation();
+  const { width } = useWindowDimensions();
+  const isCompact = width < 375;
   const [packages, setPackages] = useState<PriorityPackage[]>([]);
   const [storeProducts, setStoreProducts] = useState<ProductItem[]>([]);
   const [storeName, setStoreName] = useState('TOKO ANDA');
@@ -145,11 +148,11 @@ export function PriorityPromoScreen() {
             <View style={styles.previewBannerCard}>
               <View style={styles.previewLeft}>
                 <View style={styles.previewStorePill}>
-                  <Text style={styles.previewStoreText} numberOfLines={1}>
+                  <Text style={styles.previewStoreText}>
                     {storeName}
                   </Text>
                 </View>
-                <Text style={styles.previewTitle} numberOfLines={2}>
+                <Text style={styles.previewTitle}>
                   {bannerTitle.trim() || 'Diskon Paket Script & Prompt AI'}
                 </Text>
                 <View style={styles.previewCta}>
@@ -157,7 +160,12 @@ export function PriorityPromoScreen() {
                   <Ionicons name="arrow-forward" size={11} color="#1D4ED8" />
                 </View>
               </View>
-              <View style={styles.previewThumbBox}>
+              <View
+                style={[
+                  styles.previewThumbBox,
+                  isCompact && styles.previewThumbBoxCompact,
+                ]}
+              >
                 {bannerUri ? (
                   <Image
                     source={{ uri: bannerUri }}
@@ -229,11 +237,7 @@ export function PriorityPromoScreen() {
               <Text style={styles.cardSub}>
                 Pembeli diarahkan ke produk ini saat mengetuk banner.
               </Text>
-              <ScrollView
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.productChipList}
-              >
+              <View style={styles.productListWrap}>
                 {storeProducts.map((prod) => {
                   const active = prod.id === targetProductId;
                   return (
@@ -245,27 +249,33 @@ export function PriorityPromoScreen() {
                         active && styles.productChipActive,
                       ]}
                     >
-                      <Text
-                        style={[
-                          styles.productChipTitle,
-                          active && styles.productChipTitleActive,
-                        ]}
-                        numberOfLines={1}
-                      >
-                        {prod.title}
-                      </Text>
-                      <Text
-                        style={[
-                          styles.productChipPrice,
-                          active && styles.productChipPriceActive,
-                        ]}
-                      >
-                        {formatRupiah(prod.price)}
-                      </Text>
+                      <View style={styles.productChipInfo}>
+                        <Text
+                          style={[
+                            styles.productChipTitle,
+                            active && styles.productChipTitleActive,
+                          ]}
+                        >
+                          {prod.title}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.productChipPrice,
+                            active && styles.productChipPriceActive,
+                          ]}
+                        >
+                          {formatRupiah(prod.price)}
+                        </Text>
+                      </View>
+                      <Ionicons
+                        name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={20}
+                        color={active ? Colors.primary : '#CBD5E1'}
+                      />
                     </Pressable>
                   );
                 })}
-              </ScrollView>
+              </View>
             </View>
           ) : null}
 
@@ -364,7 +374,7 @@ const styles = StyleSheet.create({
     color: Colors.primary,
   },
   previewBannerCard: {
-    height: 136,
+    minHeight: 136,
     borderRadius: 20,
     backgroundColor: '#1D4ED8',
     padding: Spacing.lg,
@@ -413,8 +423,8 @@ const styles = StyleSheet.create({
     color: '#1D4ED8',
   },
   previewThumbBox: {
-    width: 90,
-    height: 90,
+    width: 88,
+    height: 88,
     borderRadius: 14,
     borderWidth: 1.5,
     borderColor: 'rgba(255, 255, 255, 0.25)',
@@ -422,6 +432,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
+  },
+  previewThumbBoxCompact: {
+    width: 70,
+    height: 70,
   },
   previewThumbImg: {
     width: '100%',
@@ -479,18 +493,23 @@ const styles = StyleSheet.create({
     ...Typography.caption,
     fontSize: 11,
   },
-  productChipList: {
+  productListWrap: {
     gap: Spacing.sm,
-    paddingVertical: 2,
   },
   productChip: {
-    width: 170,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.md,
     padding: Spacing.md,
     borderRadius: 14,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
-    gap: 4,
+  },
+  productChipInfo: {
+    flex: 1,
+    gap: 3,
   },
   productChipActive: {
     backgroundColor: Colors.primaryLight,

@@ -19,6 +19,10 @@ import { AppButton } from '../../../core/components/AppButton';
 import { AppTextField } from '../../../core/components/AppTextField';
 import { AppConfig } from '../../../core/config/appConfig';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
+import {
+  formatRupiahInput,
+  parseRupiahInput,
+} from '../../../core/utils/formatters';
 import { productApi } from '../api/productApi';
 
 const CATEGORIES = [
@@ -45,8 +49,9 @@ export function UploadProductScreen() {
     mime?: string;
     uri?: string;
   } | null>(null);
-  const [previewUri, setPreviewUri] = useState<string | null>(null);
-  const [previewBase64, setPreviewBase64] = useState<string | undefined>();
+  const [previews, setPreviews] = useState<{ uri: string; base64?: string }[]>(
+    []
+  );
   const [descFocused, setDescFocused] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -79,18 +84,28 @@ export function UploadProductScreen() {
   };
 
   const handlePickPreview = async () => {
+    const remaining = Math.max(0, 5 - previews.length);
+    if (remaining === 0) {
+      setError('Maksimal 5 gambar preview per produk.');
+      return;
+    }
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
       quality: 0.7,
       base64: true,
     });
-    if (res.canceled || !res.assets[0]) return;
-    setPreviewUri(res.assets[0].uri);
-    setPreviewBase64(res.assets[0].base64 ?? undefined);
+    if (res.canceled || res.assets.length === 0) return;
+    const added = res.assets.map((asset) => ({
+      uri: asset.uri,
+      base64: asset.base64 ?? undefined,
+    }));
+    setPreviews((prev) => [...prev, ...added].slice(0, 5));
   };
 
   const handleSubmit = async () => {
-    const numericPrice = Number(price.replace(/[^0-9]/g, ''));
+    const numericPrice = parseRupiahInput(price);
     if (!title.trim() || !description.trim() || numericPrice < 1000) {
       setError('Judul, deskripsi, dan harga (minimal Rp1.000) wajib diisi.');
       return;
@@ -120,6 +135,10 @@ export function UploadProductScreen() {
         uploadedFileKey = presign.file_key;
       }
 
+      const previewBase64List = previews
+        .map((p) => p.base64)
+        .filter((b): b is string => Boolean(b));
+
       await productApi.createProduct({
         title: title.trim(),
         description: description.trim(),
@@ -129,7 +148,8 @@ export function UploadProductScreen() {
         file_size_mb: selectedFile?.sizeMb,
         file_key: uploadedFileKey,
         file_mime: selectedFile?.mime,
-        preview_base64: previewBase64,
+        preview_base64_list:
+          previewBase64List.length > 0 ? previewBase64List : undefined,
       });
       navigation.goBack();
     } catch (err) {
@@ -162,9 +182,9 @@ export function UploadProductScreen() {
               />
               <AppTextField
                 label="Harga (Rp)"
-                placeholder="Contoh: 35000"
+                placeholder="Contoh: Rp35.000"
                 value={price}
-                onChangeText={setPrice}
+                onChangeText={(text) => setPrice(formatRupiahInput(text))}
                 keyboardType="numeric"
                 leftIcon="cash-outline"
               />
@@ -194,24 +214,49 @@ export function UploadProductScreen() {
               </Pressable>
 
               <Pressable onPress={handlePickPreview} style={styles.pickerBox}>
-                {previewUri ? (
-                  <Image source={{ uri: previewUri }} style={styles.previewThumb} />
-                ) : (
-                  <Ionicons
-                    name="image-outline"
-                    size={22}
-                    color={Colors.primary}
-                  />
-                )}
+                <Ionicons
+                  name="images-outline"
+                  size={22}
+                  color={Colors.primary}
+                />
                 <View style={styles.pickerTextWrap}>
                   <Text style={styles.pickerTitle}>
-                    {previewUri ? 'Gambar Preview Dipilih' : 'Pilih Gambar Preview'}
+                    {previews.length > 0
+                      ? `${previews.length}/5 Gambar Preview Dipilih`
+                      : 'Pilih Gambar Preview (Bisa > 1)'}
                   </Text>
                   <Text style={styles.pickerSub}>
-                    Ketuk untuk memilih gambar sampul dari galeri HP
+                    Ketuk untuk menambah hingga 5 gambar sampul dari galeri HP
                   </Text>
                 </View>
               </Pressable>
+
+              {previews.length > 0 ? (
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.previewStrip}
+                >
+                  {previews.map((item, idx) => (
+                    <View key={`${item.uri}-${idx}`} style={styles.previewItemBox}>
+                      <Image
+                        source={{ uri: item.uri }}
+                        style={styles.previewStripImg}
+                        resizeMode="cover"
+                      />
+                      <Pressable
+                        onPress={() =>
+                          setPreviews((prev) => prev.filter((_, i) => i !== idx))
+                        }
+                        style={styles.previewRemoveBtn}
+                        hitSlop={6}
+                      >
+                        <Ionicons name="close" size={12} color="#FFFFFF" />
+                      </Pressable>
+                    </View>
+                  ))}
+                </ScrollView>
+              ) : null}
             </View>
 
             <View style={styles.sectionCard}>
@@ -351,6 +396,34 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: Radius.sm,
+  },
+  previewStrip: {
+    gap: Spacing.sm,
+    paddingVertical: 2,
+  },
+  previewItemBox: {
+    width: 76,
+    height: 76,
+    borderRadius: 12,
+    overflow: 'hidden',
+    position: 'relative',
+    borderWidth: 1,
+    borderColor: Colors.border,
+  },
+  previewStripImg: {
+    width: '100%',
+    height: '100%',
+  },
+  previewRemoveBtn: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    width: 20,
+    height: 20,
+    borderRadius: Radius.pill,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pickerTextWrap: {
     flex: 1,

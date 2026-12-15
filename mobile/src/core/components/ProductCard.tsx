@@ -11,6 +11,8 @@ interface ProductCardProps {
   price: number;
   fileFormat: string;
   imageUrl?: string;
+  soldCount?: number;
+  ratingAvg?: number | null;
   inCart?: boolean;
   onPressAdd?: () => void;
   onPress: () => void;
@@ -22,6 +24,8 @@ export function ProductCard({
   price,
   fileFormat,
   imageUrl,
+  soldCount = 0,
+  ratingAvg = null,
   inCart = false,
   onPressAdd,
   onPress,
@@ -53,6 +57,22 @@ export function ProductCard({
         <Text style={styles.store} numberOfLines={1}>
           {storeName}
         </Text>
+
+        {ratingAvg || soldCount > 0 ? (
+          <View style={styles.statsRow}>
+            {ratingAvg ? (
+              <View style={styles.ratingWrap}>
+                <Ionicons name="star" size={11} color="#F59E0B" />
+                <Text style={styles.statsText}>{ratingAvg}</Text>
+              </View>
+            ) : null}
+            {soldCount > 0 ? (
+              <Text style={styles.statsText}>
+                {ratingAvg ? '• ' : ''}Terjual {soldCount}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={styles.footerRow}>
           <Text style={styles.price} numberOfLines={1}>
@@ -129,6 +149,22 @@ const styles = StyleSheet.create({
   store: {
     ...Typography.caption,
     fontSize: 11,
+  },
+  statsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 1,
+  },
+  ratingWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  statsText: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   footerRow: {
     marginTop: 'auto',
