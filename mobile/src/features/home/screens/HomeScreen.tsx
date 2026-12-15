@@ -1,5 +1,6 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   FlatList,
   Image,
   Pressable,
@@ -10,32 +11,42 @@ import {
   TextInput,
   View,
   useWindowDimensions,
-} from 'react-native';
-import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Ionicons } from '@expo/vector-icons';
-import { ProductCard } from '../../../core/components/ProductCard';
+} from "react-native";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
+import { useFocusEffect, useNavigation } from "@react-navigation/native";
+import { NativeStackNavigationProp } from "@react-navigation/native-stack";
+import { Ionicons } from "@expo/vector-icons";
+import { ProductCard } from "../../../core/components/ProductCard";
 import {
   AppEmptyView,
   AppErrorView,
   AppLoadingView,
-} from '../../../core/components/StateViews';
-import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
-import { RootStackParamList } from '../../../navigation/RootNavigator';
-import { useAuthStore } from '../../auth/hooks/useAuthStore';
-import { homeApi } from '../api/homeApi';
-import { HomeFeed, ProductItem } from '../api/homeTypes';
-import { HomeNavbar } from './components/HomeNavbar';
+} from "../../../core/components/StateViews";
+import {
+  Colors,
+  Radius,
+  Shadows,
+  Spacing,
+  Typography,
+} from "../../../core/theme";
+import { RootStackParamList } from "../../../navigation/RootNavigator";
+import { useAuthStore } from "../../auth/hooks/useAuthStore";
+import { useCartStore } from "../../cart/hooks/useCartStore";
+import { homeApi } from "../api/homeApi";
+import { HomeFeed, ProductItem } from "../api/homeTypes";
+import { HomeNavbar } from "./components/HomeNavbar";
 
 const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
-  all: 'flash-outline',
-  pdf: 'book-outline',
-  worksheet: 'document-text-outline',
-  apk: 'phone-portrait-outline',
-  script: 'code-slash-outline',
-  prompt: 'sparkles-outline',
-  template: 'layers-outline',
+  all: "flash-outline",
+  pdf: "book-outline",
+  worksheet: "document-text-outline",
+  apk: "phone-portrait-outline",
+  script: "code-slash-outline",
+  prompt: "sparkles-outline",
+  template: "layers-outline",
 };
 
 export function HomeScreen() {
@@ -43,12 +54,14 @@ export function HomeScreen() {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const user = useAuthStore((s) => s.user);
   const searchFocusTrigger = useAuthStore((s) => s.searchFocusTrigger);
+  const cartItems = useCartStore((s) => s.items);
+  const addToCart = useCartStore((s) => s.addItem);
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
 
   const [feed, setFeed] = useState<HomeFeed | null>(null);
-  const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  const [search, setSearch] = useState("");
+  const [selectedCategory, setSelectedCategory] = useState("all");
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const bannerScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -61,9 +74,9 @@ export function HomeScreen() {
   const bannerWidth = contentWidth - Spacing.lg * 2;
 
   const loadHome = useCallback(
-    async (refresh = false) => {
+    async (refresh = false, silent = false) => {
       if (refresh) setIsRefreshing(true);
-      else setIsLoading(true);
+      else if (!silent) setIsLoading(true);
       setError(null);
       try {
         const data = await homeApi.fetchHome({
@@ -72,18 +85,24 @@ export function HomeScreen() {
         });
         setFeed(data);
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Gagal memuat beranda');
+        setError(err instanceof Error ? err.message : "Gagal memuat beranda");
       } finally {
         setIsLoading(false);
         setIsRefreshing(false);
       }
     },
-    [search, selectedCategory]
+    [search, selectedCategory],
   );
 
   useEffect(() => {
-    loadHome();
+    loadHome(false, false);
   }, [loadHome]);
+
+  useFocusEffect(
+    useCallback(() => {
+      loadHome(false, true);
+    }, [loadHome]),
+  );
 
   useEffect(() => {
     if (searchFocusTrigger > 0) {
@@ -96,6 +115,12 @@ export function HomeScreen() {
 
   const products = feed?.products ?? [];
   const banners = feed?.banners ?? [];
+
+  useEffect(() => {
+    if (banners.length > 0 && activeBannerIdx >= banners.length) {
+      setActiveBannerIdx(0);
+    }
+  }, [banners.length, activeBannerIdx]);
 
   useEffect(() => {
     if (banners.length <= 1 || bannerWidth <= 0) return;
@@ -114,7 +139,7 @@ export function HomeScreen() {
 
   if (isLoading && !feed) {
     return (
-      <SafeAreaView style={styles.loadingSafe} edges={['top']}>
+      <SafeAreaView style={styles.loadingSafe} edges={["top"]}>
         <AppLoadingView />
       </SafeAreaView>
     );
@@ -122,14 +147,14 @@ export function HomeScreen() {
 
   if (error && !feed) {
     return (
-      <SafeAreaView style={styles.loadingSafe} edges={['top']}>
+      <SafeAreaView style={styles.loadingSafe} edges={["top"]}>
         <AppErrorView message={error} onRetry={() => loadHome()} />
       </SafeAreaView>
     );
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} edges={['top']}>
+    <SafeAreaView style={styles.safeArea} edges={["top"]}>
       <FlatList
         key={`grid-${numColumns}`}
         data={products}
@@ -149,28 +174,22 @@ export function HomeScreen() {
         }
         ListHeaderComponent={
           <View style={styles.header}>
-            {/* Dark Navy-Blue Curved Header (mengacu referensi Shopify Layar 3) */}
-            <View style={styles.darkHeroHeader}>
+            {/* Clean Light Header (profesional, kontras tinggi, selaras footer) */}
+            <View style={styles.cleanHeader}>
               <HomeNavbar
-                user={user}
-                onPressStore={() => {
+                onPressNotification={() => {
                   if (!user) {
-                    navigation.navigate('Login');
+                    Alert.alert(
+                      "Notifikasi Digimart",
+                      "Masuk ke akun Anda untuk melihat pembaruan pesanan dan promo terbaru."
+                    );
                     return;
                   }
-                  navigation.navigate(
-                    user.has_store ? 'SellerDashboard' : 'OpenStore'
-                  );
+                  navigation.navigate("OrderHistory");
                 }}
-                onPressLibrary={() =>
-                  navigation.navigate('MainTabs', { screen: 'Library' } as never)
-                }
-                onPressProfile={() =>
-                  navigation.navigate('MainTabs', { screen: 'Profile' } as never)
-                }
               />
 
-              {/* White Search Pill inside dark header */}
+              {/* Clean Search Pill */}
               <View style={styles.searchRow}>
                 <View style={styles.searchPill}>
                   <Ionicons
@@ -189,7 +208,7 @@ export function HomeScreen() {
                     style={styles.searchInput}
                   />
                   {search.length > 0 ? (
-                    <Pressable onPress={() => setSearch('')} hitSlop={8}>
+                    <Pressable onPress={() => setSearch("")} hitSlop={8}>
                       <Ionicons
                         name="close-circle"
                         size={18}
@@ -200,8 +219,8 @@ export function HomeScreen() {
                 </View>
                 <Pressable
                   onPress={() => {
-                    setSearch('');
-                    setSelectedCategory('all');
+                    setSearch("");
+                    setSelectedCategory("all");
                   }}
                   style={styles.filterBtn}
                 >
@@ -223,7 +242,8 @@ export function HomeScreen() {
                     showsHorizontalScrollIndicator={false}
                     onMomentumScrollEnd={(e) => {
                       const idx = Math.round(
-                        e.nativeEvent.contentOffset.x / Math.max(bannerWidth, 1)
+                        e.nativeEvent.contentOffset.x /
+                          Math.max(bannerWidth, 1),
                       );
                       setActiveBannerIdx(idx);
                     }}
@@ -233,20 +253,33 @@ export function HomeScreen() {
                         key={banner.id}
                         onPress={() => {
                           if (banner.target_product_id) {
-                            navigation.navigate('ProductDetail', {
+                            navigation.navigate("ProductDetail", {
                               productId: banner.target_product_id,
                             });
                           }
                         }}
-                        style={[styles.heroCard, { width: bannerWidth }]}
+                        style={({ pressed }) => [
+                          styles.heroCard,
+                          { width: bannerWidth },
+                          pressed && styles.heroCardPressed,
+                        ]}
                       >
                         <View style={styles.heroLeft}>
-                          <Text style={styles.heroStore}>{banner.store_name}</Text>
+                          <View style={styles.heroStorePill}>
+                            <Text style={styles.heroStore} numberOfLines={1}>
+                              {banner.store_name}
+                            </Text>
+                          </View>
                           <Text style={styles.heroTitle} numberOfLines={2}>
                             {banner.title}
                           </Text>
                           <View style={styles.heroCta}>
                             <Text style={styles.heroCtaText}>Lihat Promo</Text>
+                            <Ionicons
+                              name="arrow-forward"
+                              size={12}
+                              color="#1D4ED8"
+                            />
                           </View>
                         </View>
                         <Image
@@ -284,7 +317,7 @@ export function HomeScreen() {
               >
                 {(feed?.categories ?? []).map((cat) => {
                   const active = cat.id === selectedCategory;
-                  const iconName = CATEGORY_ICONS[cat.id] ?? 'pricetag-outline';
+                  const iconName = CATEGORY_ICONS[cat.id] ?? "pricetag-outline";
                   return (
                     <Pressable
                       key={cat.id}
@@ -300,7 +333,7 @@ export function HomeScreen() {
                         <Ionicons
                           name={iconName}
                           size={20}
-                          color={active ? '#FFFFFF' : Colors.primary}
+                          color={active ? "#FFFFFF" : Colors.primary}
                         />
                       </View>
                       <Text
@@ -319,7 +352,7 @@ export function HomeScreen() {
 
               <View style={styles.sectionHeaderRow}>
                 <Text style={styles.sectionHeading}>Produk Populer</Text>
-                <Pressable onPress={() => setSelectedCategory('all')}>
+                <Pressable onPress={() => setSelectedCategory("all")}>
                   <Text style={styles.viewAllText}>Lihat Semua</Text>
                 </Pressable>
               </View>
@@ -333,20 +366,27 @@ export function HomeScreen() {
             subtitle="Coba ubah kata kunci pencarian atau pilih kategori lain."
           />
         }
-        renderItem={({ item }) => (
-          <View style={styles.gridItem}>
-            <ProductCard
-              title={item.title}
-              storeName={item.store_name}
-              price={item.price}
-              fileFormat={item.file_format}
-              imageUrl={item.preview_urls[0]}
-              onPress={() =>
-                navigation.navigate('ProductDetail', { productId: item.id })
-              }
-            />
-          </View>
-        )}
+        renderItem={({ item }) => {
+          const inCart = cartItems.some((c) => c.id === item.id);
+          return (
+            <View style={styles.gridItem}>
+              <ProductCard
+                title={item.title}
+                storeName={item.store_name}
+                price={item.price}
+                fileFormat={item.file_format}
+                imageUrl={item.preview_urls[0]}
+                inCart={inCart}
+                onPressAdd={() => {
+                  addToCart(item);
+                }}
+                onPress={() =>
+                  navigation.navigate("ProductDetail", { productId: item.id })
+                }
+              />
+            </View>
+          );
+        }}
       />
     </SafeAreaView>
   );
@@ -359,119 +399,140 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-    backgroundColor: '#0F172A',
+    backgroundColor: Colors.background,
   },
   listContent: {
-    width: '100%',
+    width: "100%",
     maxWidth: 960,
-    alignSelf: 'center',
+    alignSelf: "center",
     backgroundColor: Colors.surface,
     flexGrow: 1,
   },
   header: {
     marginBottom: Spacing.md,
   },
-  darkHeroHeader: {
-    backgroundColor: '#0F172A',
+  cleanHeader: {
+    backgroundColor: Colors.background,
     paddingHorizontal: Spacing.lg,
     paddingTop: Spacing.xs,
-    paddingBottom: Spacing.lg,
-    borderBottomLeftRadius: 24,
-    borderBottomRightRadius: 24,
+    paddingBottom: Spacing.md,
+    borderBottomWidth: 1,
+    borderBottomColor: "#EEF2F7",
     gap: Spacing.md,
   },
   searchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.sm,
   },
   searchPill: {
     flex: 1,
     height: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     gap: Spacing.sm,
     backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
     borderRadius: Radius.pill,
     paddingHorizontal: Spacing.md,
   },
   searchInput: {
     flex: 1,
-    height: '100%',
+    height: "100%",
     ...Typography.body,
+    color: Colors.textPrimary,
   },
   filterBtn: {
     width: 44,
     height: 44,
     borderRadius: Radius.pill,
     backgroundColor: Colors.surface,
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.border,
+    alignItems: "center",
+    justifyContent: "center",
   },
   heroWrapper: {
     gap: Spacing.sm,
   },
   heroCard: {
     height: 148,
-    borderRadius: 18,
-    backgroundColor: '#1E3A8A',
+    borderRadius: 20,
+    backgroundColor: "#1D4ED8",
     padding: Spacing.lg,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     gap: Spacing.md,
-    overflow: 'hidden',
+    overflow: "hidden",
+    ...Shadows.card,
+  },
+  heroCardPressed: {
+    opacity: 0.92,
   },
   heroLeft: {
     flex: 1,
-    gap: Spacing.xs,
-    alignItems: 'flex-start',
+    gap: 6,
+    alignItems: "flex-start",
+  },
+  heroStorePill: {
+    backgroundColor: "rgba(255, 255, 255, 0.16)",
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    borderRadius: Radius.pill,
   },
   heroStore: {
     fontSize: 10,
-    fontWeight: '700',
-    color: '#93C5FD',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontWeight: "700",
+    color: "#E0E7FF",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
   },
   heroTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#FFFFFF',
-    lineHeight: 21,
+    fontSize: 17,
+    fontWeight: "800",
+    color: "#FFFFFF",
+    lineHeight: 22,
+    letterSpacing: -0.2,
   },
   heroCta: {
     marginTop: 4,
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    backgroundColor: "#FFFFFF",
+    paddingHorizontal: 13,
+    paddingVertical: 7,
     borderRadius: Radius.pill,
   },
   heroCtaText: {
     fontSize: 12,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontWeight: "700",
+    color: "#1D4ED8",
   },
   heroImage: {
     width: 102,
     height: 102,
-    borderRadius: 14,
-    backgroundColor: Colors.primaryLight,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: "rgba(255, 255, 255, 0.25)",
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
   },
   dotsRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     gap: 6,
   },
   dot: {
     width: 6,
     height: 6,
     borderRadius: Radius.pill,
-    backgroundColor: 'rgba(255,255,255,0.28)',
+    backgroundColor: "#CBD5E1",
   },
   dotActive: {
     width: 18,
-    backgroundColor: '#60A5FA',
+    backgroundColor: Colors.primary,
   },
   bodyHeader: {
     paddingHorizontal: Spacing.lg,
@@ -483,19 +544,19 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   categoryItem: {
-    alignItems: 'center',
-    width: 64,
+    alignItems: "center",
+    width: 70,
     gap: 6,
   },
   categoryTile: {
-    width: 50,
-    height: 50,
-    borderRadius: Radius.pill,
+    width: 52,
+    height: 52,
+    borderRadius: 16,
     backgroundColor: Colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
-    alignItems: 'center',
-    justifyContent: 'center',
+    borderColor: "#DBEAFE",
+    alignItems: "center",
+    justifyContent: "center",
   },
   categoryTileActive: {
     backgroundColor: Colors.primary,
@@ -505,16 +566,16 @@ const styles = StyleSheet.create({
   categoryLabel: {
     ...Typography.caption,
     fontSize: 11,
-    textAlign: 'center',
+    textAlign: "center",
   },
   categoryLabelActive: {
     color: Colors.primary,
-    fontWeight: '700',
+    fontWeight: "700",
   },
   sectionHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
   },
   sectionHeading: {
     ...Typography.headingMedium,

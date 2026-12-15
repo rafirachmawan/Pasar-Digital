@@ -7,6 +7,7 @@ import {
   PackageCheck,
   ShieldCheck,
   Smartphone,
+  Store,
   Wallet,
 } from 'lucide-react';
 import { getAdminToken, setAdminToken } from './core/network/apiClient';
@@ -16,10 +17,12 @@ import { CategoriesPage } from './features/categories/CategoriesPage';
 import { ModerationPage } from './features/moderation/ModerationPage';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { PriorityPackagesPage } from './features/priority_packages/PriorityPackagesPage';
+import { StoresPage } from './features/stores/StoresPage';
 import { WithdrawsPage } from './features/withdraws/WithdrawsPage';
 
 type AdminTab =
   | 'overview'
+  | 'stores'
   | 'withdraws'
   | 'moderation'
   | 'categories'
@@ -28,6 +31,7 @@ type AdminTab =
 
 const NAV_ITEMS: { id: AdminTab; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
+  { id: 'stores', label: 'Toko & Produk', icon: Store },
   { id: 'withdraws', label: 'Approval Withdraw', icon: Wallet },
   { id: 'moderation', label: 'Moderasi Produk', icon: PackageCheck },
   { id: 'categories', label: 'Kategori', icon: FolderTree },
@@ -49,6 +53,8 @@ export function App() {
     switch (activeTab) {
       case 'overview':
         return <OverviewPage />;
+      case 'stores':
+        return <StoresPage />;
       case 'withdraws':
         return <WithdrawsPage />;
       case 'moderation':
@@ -104,7 +110,21 @@ export function App() {
         </nav>
       </aside>
 
-      <main className="main-content">{renderPage()}</main>
+      <main className="main-content">
+        <header className="topbar">
+          <div className="topbar-left">
+            <span className="topbar-eyebrow">Digimart Console</span>
+            <span className="topbar-current">
+              {NAV_ITEMS.find((n) => n.id === activeTab)?.label}
+            </span>
+          </div>
+          <div className="topbar-badge">
+            <ShieldCheck size={14} />
+            <span>Super Admin</span>
+          </div>
+        </header>
+        <div className="content-inner">{renderPage()}</div>
+      </main>
     </div>
   );
 }

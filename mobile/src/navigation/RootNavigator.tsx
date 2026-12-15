@@ -14,6 +14,7 @@ import { useAuthStore } from '../features/auth/hooks/useAuthStore';
 import { LoginScreen } from '../features/auth/screens/LoginScreen';
 import { ProfileScreen } from '../features/auth/screens/ProfileScreen';
 import { WelcomeScreen } from '../features/auth/screens/WelcomeScreen';
+import { CartScreen } from '../features/cart/screens/CartScreen';
 import { CheckoutScreen } from '../features/checkout/screens/CheckoutScreen';
 import { ProductItem } from '../features/home/api/homeTypes';
 import { HomeScreen } from '../features/home/screens/HomeScreen';
@@ -32,7 +33,7 @@ export type RootStackParamList = {
   MainTabs: undefined;
   Login: undefined;
   ProductDetail: { productId: string };
-  Checkout: { product?: ProductItem; orderId?: string };
+  Checkout: { product?: ProductItem; products?: ProductItem[]; orderId?: string };
   StoreProfile: { storeId: string };
   OpenStore: undefined;
   SellerDashboard: undefined;
@@ -53,6 +54,7 @@ function MainTabs() {
     >
       <Tab.Screen name="Home" component={HomeScreen} />
       <Tab.Screen name="Library" component={LibraryScreen} />
+      <Tab.Screen name="Cart" component={CartScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
     </Tab.Navigator>
   );

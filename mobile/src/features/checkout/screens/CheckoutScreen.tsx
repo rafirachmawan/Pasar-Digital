@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +16,7 @@ import { AppErrorView, AppLoadingView } from '../../../core/components/StateView
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { formatRupiah } from '../../../core/utils/formatters';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { useCartStore } from '../../cart/hooks/useCartStore';
 import { ProductItem } from '../../home/api/homeTypes';
 import { OrderModel, checkoutApi } from '../api/checkoutApi';
 
@@ -27,12 +29,16 @@ const STEPS = [
 ];
 
 export function CheckoutScreen({ route, navigation }: Props) {
-  const { product: initialProduct, orderId } = route.params;
-  const [product, setProduct] = useState<ProductItem | null>(
-    initialProduct ?? null
-  );
+  const { product: initialProduct, products: initialProducts, orderId } =
+    route.params;
+  const removeManyFromCart = useCartStore((s) => s.removeMany);
+  const [checkoutProducts, setCheckoutProducts] = useState<ProductItem[]>(() => {
+    if (initialProducts && initialProducts.length > 0) return initialProducts;
+    if (initialProduct) return [initialProduct];
+    return [];
+  });
   const [paymentMethod, setPaymentMethod] = useState<'QRIS' | 'VA'>('QRIS');
-  const [createdOrder, setCreatedOrder] = useState<OrderModel | null>(null);
+  const [createdOrders, setCreatedOrders] = useState<OrderModel[]>([]);
   const [isCompleted, setIsCompleted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
@@ -47,8 +53,8 @@ export function CheckoutScreen({ route, navigation }: Props) {
       .getOrder(orderId)
       .then((res) => {
         if (!active) return;
-        setCreatedOrder(res.order);
-        setProduct(res.product);
+        setCreatedOrders([res.order]);
+        setCheckoutProducts(res.product ? [res.product] : []);
         if (res.order.payment_method === 'VA') {
           setPaymentMethod('VA');
         }
@@ -70,18 +76,24 @@ export function CheckoutScreen({ route, navigation }: Props) {
     };
   }, [orderId]);
 
-  const currentStep = isCompleted ? 3 : createdOrder ? 2 : 1;
+  const primaryOrder = createdOrders[0] ?? null;
+  const totalAmount = checkoutProducts.reduce((sum, p) => sum + p.price, 0);
+  const currentStep = isCompleted ? 3 : createdOrders.length > 0 ? 2 : 1;
 
   const handleCreateOrder = async () => {
-    if (!product) return;
+    if (checkoutProducts.length === 0) return;
     setError(null);
     setIsLoading(true);
     try {
-      const res = await checkoutApi.createOrder({
-        product_id: product.id,
-        payment_method: paymentMethod,
-      });
-      setCreatedOrder(res.order);
+      const results = await Promise.all(
+        checkoutProducts.map((item) =>
+          checkoutApi.createOrder({
+            product_id: item.id,
+            payment_method: paymentMethod,
+          })
+        )
+      );
+      setCreatedOrders(results.map((r) => r.order));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal membuat pesanan');
     } finally {
@@ -90,12 +102,15 @@ export function CheckoutScreen({ route, navigation }: Props) {
   };
 
   const handleSimulatePay = async () => {
-    if (!createdOrder) return;
+    if (createdOrders.length === 0) return;
     setError(null);
     setIsLoading(true);
     try {
-      const res = await checkoutApi.simulatePay(createdOrder.id);
-      setCreatedOrder(res.order);
+      const results = await Promise.all(
+        createdOrders.map((ord) => checkoutApi.simulatePay(ord.id))
+      );
+      setCreatedOrders(results.map((r) => r.order));
+      removeManyFromCart(checkoutProducts.map((p) => p.id));
       setIsCompleted(true);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Simulasi pembayaran gagal');
@@ -112,7 +127,7 @@ export function CheckoutScreen({ route, navigation }: Props) {
     );
   }
 
-  if (!product) {
+  if (checkoutProducts.length === 0) {
     return (
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <AppErrorView
@@ -197,7 +212,7 @@ export function CheckoutScreen({ route, navigation }: Props) {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.innerMaxWidth}>
-          {isCompleted && createdOrder ? (
+          {isCompleted && primaryOrder ? (
             /* Layar 4 Referensi: Order Placed + Timeline */
             <View style={styles.successWrap}>
               <View style={styles.successIconOuter}>
@@ -205,19 +220,25 @@ export function CheckoutScreen({ route, navigation }: Props) {
               </View>
               <Text style={styles.successTitle}>Pembayaran Berhasil!</Text>
               <Text style={styles.successSub}>
-                Order #{createdOrder.id} telah dikonfirmasi. Aset digital Anda sekarang tersedia di Koleksi Saya.
+                {createdOrders.length > 1
+                  ? `${createdOrders.length} pesanan telah dikonfirmasi.`
+                  : `Order #${primaryOrder.id} telah dikonfirmasi.`}{' '}
+                Aset digital Anda sekarang tersedia di Koleksi Saya.
               </Text>
 
               <View style={styles.timelineCard}>
                 {[
                   {
                     title: 'Pesanan Dibuat',
-                    sub: `${product.title}`,
+                    sub:
+                      checkoutProducts.length > 1
+                        ? `${checkoutProducts.length} produk digital`
+                        : checkoutProducts[0].title,
                   },
                   {
                     title: 'Pembayaran Dikonfirmasi',
-                    sub: `${createdOrder.payment_method} • ${formatRupiah(
-                      createdOrder.amount
+                    sub: `${primaryOrder.payment_method} • ${formatRupiah(
+                      totalAmount
                     )}`,
                   },
                   {
@@ -244,18 +265,63 @@ export function CheckoutScreen({ route, navigation }: Props) {
           ) : (
             <>
               <View style={styles.summaryCard}>
-                <View style={styles.badgeRow}>
-                  <FormatBadge format={product.file_format} accent />
-                  <Text style={styles.storeText}>{product.store_name}</Text>
+                <Text style={styles.summaryCardHeader}>
+                  Ringkasan Pesanan ({checkoutProducts.length} item)
+                </Text>
+                {checkoutProducts.map((item, idx) => (
+                  <View
+                    key={item.id}
+                    style={[
+                      styles.summaryItemRow,
+                      idx > 0 && styles.summaryItemDivider,
+                    ]}
+                  >
+                    <View style={styles.summaryThumbBox}>
+                      {item.preview_urls[0] ? (
+                        <Image
+                          source={{ uri: item.preview_urls[0] }}
+                          style={styles.summaryThumb}
+                          resizeMode="cover"
+                        />
+                      ) : (
+                        <Ionicons
+                          name="document-text-outline"
+                          size={18}
+                          color={Colors.primary}
+                        />
+                      )}
+                    </View>
+                    <View style={styles.summaryItemMeta}>
+                      <Text style={styles.productTitle} numberOfLines={2}>
+                        {item.title}
+                      </Text>
+                      <View style={styles.badgeRow}>
+                        <FormatBadge format={item.file_format} />
+                        <Text style={styles.storeText} numberOfLines={1}>
+                          {item.store_name}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.itemPrice}>
+                      {formatRupiah(item.price)}
+                    </Text>
+                  </View>
+                ))}
+
+                <View style={styles.feeDivider} />
+
+                <View style={styles.feeLine}>
+                  <Text style={styles.feeLabel}>Biaya Platform</Text>
+                  <Text style={styles.feeFree}>Gratis (0%)</Text>
                 </View>
-                <Text style={styles.productTitle}>{product.title}</Text>
+
                 <View style={styles.totalRow}>
                   <Text style={styles.totalLabel}>Total Pembayaran</Text>
-                  <Text style={styles.price}>{formatRupiah(product.price)}</Text>
+                  <Text style={styles.price}>{formatRupiah(totalAmount)}</Text>
                 </View>
               </View>
 
-              {!createdOrder ? (
+              {!primaryOrder ? (
                 <View style={styles.section}>
                   <Text style={styles.sectionTitle}>Metode Pembayaran</Text>
 
@@ -309,21 +375,34 @@ export function CheckoutScreen({ route, navigation }: Props) {
                 </View>
               ) : (
                 <View style={styles.invoiceCard}>
-                  <Text style={styles.invoiceStatus}>
-                    Tagihan {createdOrder.payment_method} ({createdOrder.status})
-                  </Text>
+                  <View style={styles.invoiceHeaderRow}>
+                    <Text style={styles.invoiceStatus}>
+                      Tagihan {primaryOrder.payment_method}
+                    </Text>
+                    <View style={styles.pendingPill}>
+                      <Text style={styles.pendingPillText}>
+                        {primaryOrder.status}
+                      </Text>
+                    </View>
+                  </View>
                   <Text style={styles.invoiceMeta}>
-                    Order ID: {createdOrder.id}
+                    Order ID: {createdOrders.map((o) => o.id).join(', ')}
                   </Text>
-                  {createdOrder.va_number ? (
-                    <Text style={styles.invoiceCode}>
-                      Nomor VA: {createdOrder.va_number}
-                    </Text>
+                  {primaryOrder.va_number ? (
+                    <View style={styles.codeBox}>
+                      <Text style={styles.codeLabel}>Nomor Virtual Account</Text>
+                      <Text style={styles.invoiceCode}>
+                        {primaryOrder.va_number}
+                      </Text>
+                    </View>
                   ) : null}
-                  {createdOrder.qris_string ? (
-                    <Text style={styles.invoiceMeta} numberOfLines={2}>
-                      QRIS: {createdOrder.qris_string}
-                    </Text>
+                  {primaryOrder.qris_string ? (
+                    <View style={styles.codeBox}>
+                      <Text style={styles.codeLabel}>Kode Pembayaran QRIS</Text>
+                      <Text style={styles.invoiceMeta} numberOfLines={2}>
+                        {primaryOrder.qris_string}
+                      </Text>
+                    </View>
                   ) : null}
                 </View>
               )}
@@ -348,9 +427,9 @@ export function CheckoutScreen({ route, navigation }: Props) {
                 navigation.navigate('MainTabs', { screen: 'Library' } as never)
               }
             />
-          ) : !createdOrder ? (
+          ) : !primaryOrder ? (
             <AppButton
-              label={`Buat Tagihan • ${formatRupiah(product.price)}`}
+              label={`Buat Tagihan • ${formatRupiah(totalAmount)}`}
               iconName="receipt-outline"
               isLoading={isLoading}
               onPress={handleCreateOrder}
@@ -450,7 +529,7 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     padding: Spacing.lg,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surface,
     flexGrow: 1,
   },
   innerMaxWidth: {
@@ -460,39 +539,99 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
   },
   summaryCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
+    backgroundColor: Colors.background,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: Colors.border,
     padding: Spacing.lg,
-    gap: Spacing.sm,
+    gap: Spacing.md,
     ...Shadows.soft,
+  },
+  summaryCardHeader: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  summaryItemRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+  },
+  summaryItemDivider: {
+    paddingTop: Spacing.md,
+    borderTopWidth: 1,
+    borderTopColor: '#F1F5F9',
+  },
+  summaryThumbBox: {
+    width: 48,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: '#EEF2F7',
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  summaryThumb: {
+    width: '100%',
+    height: '100%',
+  },
+  summaryItemMeta: {
+    flex: 1,
+    gap: 4,
   },
   badgeRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.sm,
+    gap: 6,
   },
   storeText: {
     ...Typography.caption,
+    fontSize: 11,
+    flex: 1,
   },
   productTitle: {
-    ...Typography.headingMedium,
+    ...Typography.bodyMedium,
+    fontSize: 13.5,
+    lineHeight: 18,
+  },
+  itemPrice: {
+    fontSize: 13.5,
+    color: Colors.textPrimary,
+    fontWeight: '700',
+  },
+  feeDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+  },
+  feeLine: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  feeLabel: {
+    ...Typography.caption,
+  },
+  feeFree: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.success,
   },
   totalRow: {
     flexDirection: 'row',
     alignItems: 'baseline',
     justifyContent: 'space-between',
-    marginTop: Spacing.xs,
-    paddingTop: Spacing.sm,
-    borderTopWidth: 1,
-    borderTopColor: '#F1F5F9',
   },
   totalLabel: {
-    ...Typography.caption,
+    ...Typography.bodyMedium,
+    fontSize: 14,
   },
   price: {
-    ...Typography.headingLarge,
+    fontSize: 20,
+    fontWeight: '800',
     color: Colors.primary,
   },
   section: {
@@ -505,7 +644,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.background,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.border,
@@ -520,7 +659,7 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 12,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -538,24 +677,54 @@ const styles = StyleSheet.create({
     ...Typography.caption,
   },
   invoiceCard: {
-    backgroundColor: Colors.primaryLight,
-    borderRadius: 16,
+    backgroundColor: Colors.background,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
+    borderColor: '#BFDBFE',
     padding: Spacing.lg,
-    gap: Spacing.xs,
+    gap: Spacing.sm,
+    ...Shadows.soft,
+  },
+  invoiceHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  pendingPill: {
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: Radius.pill,
+  },
+  pendingPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  codeBox: {
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    gap: 4,
+  },
+  codeLabel: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.textSecondary,
   },
   invoiceStatus: {
     ...Typography.headingMedium,
-    color: Colors.primary,
+    color: Colors.textPrimary,
   },
   invoiceMeta: {
     ...Typography.caption,
   },
   invoiceCode: {
-    ...Typography.bodyMedium,
-    color: Colors.textPrimary,
-    marginTop: Spacing.xs,
+    fontSize: 16,
+    fontWeight: '800',
+    color: Colors.primary,
   },
   successWrap: {
     alignItems: 'center',

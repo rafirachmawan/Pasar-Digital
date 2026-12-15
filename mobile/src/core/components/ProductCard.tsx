@@ -11,6 +11,8 @@ interface ProductCardProps {
   price: number;
   fileFormat: string;
   imageUrl?: string;
+  inCart?: boolean;
+  onPressAdd?: () => void;
   onPress: () => void;
 }
 
@@ -20,6 +22,8 @@ export function ProductCard({
   price,
   fileFormat,
   imageUrl,
+  inCart = false,
+  onPressAdd,
   onPress,
 }: ProductCardProps) {
   return (
@@ -54,9 +58,24 @@ export function ProductCard({
           <Text style={styles.price} numberOfLines={1}>
             {formatRupiah(price)}
           </Text>
-          <View style={styles.addCircle}>
-            <Ionicons name="add" size={18} color="#FFFFFF" />
-          </View>
+          <Pressable
+            onPress={(e) => {
+              if (onPressAdd) {
+                e.stopPropagation();
+                onPressAdd();
+                return;
+              }
+              onPress();
+            }}
+            hitSlop={6}
+            style={[styles.addCircle, inCart && styles.addCircleInCart]}
+          >
+            <Ionicons
+              name={inCart ? 'checkmark' : 'add'}
+              size={18}
+              color="#FFFFFF"
+            />
+          </Pressable>
         </View>
       </View>
     </Pressable>
@@ -126,11 +145,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   addCircle: {
-    width: 30,
-    height: 30,
+    width: 32,
+    height: 32,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.textPrimary,
+    backgroundColor: Colors.primary,
     alignItems: 'center',
     justifyContent: 'center',
+    ...Shadows.button,
+  },
+  addCircleInCart: {
+    backgroundColor: Colors.success,
   },
 });

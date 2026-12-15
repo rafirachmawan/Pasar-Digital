@@ -15,11 +15,11 @@ VALUES (
 )
 ON CONFLICT (id) DO NOTHING;
 
-INSERT INTO users (id, google_id, email, name, avatar_url, role) VALUES
-  ('user_1', 'google-oauth-1001', 'rafi.buyer@gmail.com', 'Rafi Pratama', 'https://ui-avatars.com/api/?name=Rafi+Pratama&background=2563EB&color=fff', 'SELLER'),
-  ('user_2', 'google-oauth-1002', 'pustaka.edu@gmail.com', 'Pustaka Edu', 'https://ui-avatars.com/api/?name=Pustaka+Edu&background=1E293B&color=fff', 'SELLER'),
-  ('user_3', 'google-oauth-1003', 'devkreatif@gmail.com', 'DevKreatif Studio', 'https://ui-avatars.com/api/?name=DevKreatif&background=0F172A&color=fff', 'SELLER'),
-  ('admin_1', 'google-oauth-admin', 'admin.digimart@gmail.com', 'Super Admin', 'https://ui-avatars.com/api/?name=Super+Admin&background=2563EB&color=fff', 'ADMIN')
+INSERT INTO users (id, google_id, email, name, avatar_url, role, password_hash) VALUES
+  ('user_1', 'google-oauth-1001', 'rafi.buyer@gmail.com', 'Rafi Pratama', 'https://ui-avatars.com/api/?name=Rafi+Pratama&background=2563EB&color=fff', 'SELLER', '932f211909828a30d20d03cab8f66276:cb322dc83f245866a5924a51c3640e85303876b301a0b8ddd484658162902c75604e7ac08b702eddd3fc016e9f1ef1b8a041aa2e9e847912a73dcbd2e5c8ee32'),
+  ('user_2', 'google-oauth-1002', 'pustaka.edu@gmail.com', 'Pustaka Edu', 'https://ui-avatars.com/api/?name=Pustaka+Edu&background=1E293B&color=fff', 'SELLER', '932f211909828a30d20d03cab8f66276:cb322dc83f245866a5924a51c3640e85303876b301a0b8ddd484658162902c75604e7ac08b702eddd3fc016e9f1ef1b8a041aa2e9e847912a73dcbd2e5c8ee32'),
+  ('user_3', 'google-oauth-1003', 'devkreatif@gmail.com', 'DevKreatif Studio', 'https://ui-avatars.com/api/?name=DevKreatif&background=0F172A&color=fff', 'SELLER', '932f211909828a30d20d03cab8f66276:cb322dc83f245866a5924a51c3640e85303876b301a0b8ddd484658162902c75604e7ac08b702eddd3fc016e9f1ef1b8a041aa2e9e847912a73dcbd2e5c8ee32'),
+  ('admin_1', 'google-oauth-admin', 'admin.digimart@gmail.com', 'Super Admin', 'https://ui-avatars.com/api/?name=Super+Admin&background=2563EB&color=fff', 'ADMIN', NULL)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO stores (id, user_id, name, slug, description, logo_url, bank_info, balance) VALUES

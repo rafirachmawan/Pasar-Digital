@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { useCartStore } from '../../cart/hooks/useCartStore';
 import { useAuthStore } from '../hooks/useAuthStore';
 
 export function ProfileScreen() {
@@ -14,6 +15,7 @@ export function ProfileScreen() {
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuthStore();
+  const cartCount = useCartStore((s) => s.items.length);
 
   if (!user) {
     return (
@@ -40,6 +42,16 @@ export function ProfileScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
+      <View style={styles.topBar}>
+        <Text style={styles.topBarTitle}>Akun Saya</Text>
+        <View style={styles.commissionPill}>
+          <Ionicons name="shield-checkmark" size={12} color={Colors.primary} />
+          <Text style={styles.commissionText}>
+            {user.has_store ? 'Seller • Komisi 0%' : 'Pembeli'}
+          </Text>
+        </View>
+      </View>
+
       <ScrollView
         contentContainerStyle={[
           styles.content,
@@ -47,30 +59,139 @@ export function ProfileScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Curved Dark Navy-Blue Profile Header (sesuai referensi Shopify Layar 5) */}
-        <View style={styles.heroHeader}>
-          <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
-          <Text style={styles.name} numberOfLines={1}>
-            {user.name}
-          </Text>
-          <Text style={styles.email} numberOfLines={1}>
-            {user.email}
-          </Text>
-          <View style={styles.rolePill}>
-            <Ionicons name="shield-checkmark" size={13} color="#FFFFFF" />
-            <Text style={styles.roleText}>
-              {user.has_store ? 'Seller & Buyer • Komisi 0%' : 'Member Pembeli'}
-            </Text>
+        <View style={styles.innerMax}>
+          {/* Kartu Identitas Akun */}
+          <View style={styles.profileCard}>
+            <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
+            <View style={styles.identityText}>
+              <Text style={styles.name} numberOfLines={1}>
+                {user.name}
+              </Text>
+              <Text style={styles.email} numberOfLines={1}>
+                {user.email}
+              </Text>
+              <View style={styles.verifiedRow}>
+                <Ionicons
+                  name="checkmark-circle"
+                  size={13}
+                  color={Colors.success}
+                />
+                <Text style={styles.verifiedText}>Akun Terverifikasi</Text>
+              </View>
+            </View>
           </View>
-        </View>
 
-        <View style={styles.bodyWrap}>
+          {/* Bagian Toko Saya */}
+          <Text style={styles.sectionLabel}>Toko Saya</Text>
+          {user.has_store ? (
+            <View style={styles.storeCard}>
+              <Pressable
+                onPress={() => navigation.navigate('SellerDashboard')}
+                style={({ pressed }) => [
+                  styles.storeHeaderRow,
+                  pressed && styles.rowPressed,
+                ]}
+              >
+                <View style={styles.storeIconWrap}>
+                  <Ionicons name="storefront" size={20} color="#FFFFFF" />
+                </View>
+                <View style={styles.menuTextWrap}>
+                  <Text style={styles.menuTitle}>Dashboard Toko</Text>
+                  <Text style={styles.menuSub}>
+                    Kelola produk, saldo, dan performa penjualan
+                  </Text>
+                </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={18}
+                  color={Colors.textSecondary}
+                />
+              </Pressable>
+
+              <View style={styles.quickGrid}>
+                <Pressable
+                  onPress={() => navigation.navigate('UploadProduct')}
+                  style={({ pressed }) => [
+                    styles.quickBtn,
+                    pressed && styles.rowPressed,
+                  ]}
+                >
+                  <View style={styles.quickIconBox}>
+                    <Ionicons
+                      name="cloud-upload-outline"
+                      size={18}
+                      color={Colors.primary}
+                    />
+                  </View>
+                  <Text style={styles.quickLabel}>Upload</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => navigation.navigate('Wallet')}
+                  style={({ pressed }) => [
+                    styles.quickBtn,
+                    pressed && styles.rowPressed,
+                  ]}
+                >
+                  <View style={styles.quickIconBox}>
+                    <Ionicons
+                      name="wallet-outline"
+                      size={18}
+                      color={Colors.primary}
+                    />
+                  </View>
+                  <Text style={styles.quickLabel}>Dompet</Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => navigation.navigate('PriorityPromo')}
+                  style={({ pressed }) => [
+                    styles.quickBtn,
+                    pressed && styles.rowPressed,
+                  ]}
+                >
+                  <View style={styles.quickIconBox}>
+                    <Ionicons
+                      name="megaphone-outline"
+                      size={18}
+                      color={Colors.primary}
+                    />
+                  </View>
+                  <Text style={styles.quickLabel}>Promosi</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : (
+            <Pressable
+              onPress={() => navigation.navigate('OpenStore')}
+              style={({ pressed }) => [
+                styles.openStoreBanner,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.storeIconWrap}>
+                <Ionicons name="add-circle-outline" size={22} color="#FFFFFF" />
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Buka Toko Gratis</Text>
+                <Text style={styles.menuSub}>
+                  Jual PDF, worksheet, .apk, script & prompter dengan komisi 0%
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.primary}
+              />
+            </Pressable>
+          )}
+
+          {/* Bagian Aktivitas Pembeli */}
+          <Text style={styles.sectionLabel}>Aktivitas Pembeli</Text>
           <View style={styles.menuCard}>
             <Pressable
               onPress={() =>
-                navigation.navigate(
-                  user.has_store ? 'SellerDashboard' : 'OpenStore'
-                )
+                navigation.navigate('MainTabs', { screen: 'Library' } as never)
               }
               style={({ pressed }) => [
                 styles.menuRow,
@@ -79,23 +200,15 @@ export function ProfileScreen() {
             >
               <View style={styles.menuIconBox}>
                 <Ionicons
-                  name={
-                    user.has_store
-                      ? 'storefront-outline'
-                      : 'add-circle-outline'
-                  }
-                  size={20}
+                  name="folder-open-outline"
+                  size={19}
                   color={Colors.primary}
                 />
               </View>
               <View style={styles.menuTextWrap}>
-                <Text style={styles.menuTitle}>
-                  {user.has_store ? 'Dashboard Toko' : 'Buka Toko Sekarang'}
-                </Text>
+                <Text style={styles.menuTitle}>Koleksi Saya</Text>
                 <Text style={styles.menuSub}>
-                  {user.has_store
-                    ? 'Kelola produk, saldo & promosi prioritas'
-                    : 'Mulai jual PDF, .apk, script, atau prompter'}
+                  Unduh & akses file digital yang sudah dibeli
                 </Text>
               </View>
               <Ionicons
@@ -109,7 +222,7 @@ export function ProfileScreen() {
 
             <Pressable
               onPress={() =>
-                navigation.navigate('MainTabs', { screen: 'Library' } as never)
+                navigation.navigate('MainTabs', { screen: 'Cart' } as never)
               }
               style={({ pressed }) => [
                 styles.menuRow,
@@ -118,17 +231,24 @@ export function ProfileScreen() {
             >
               <View style={styles.menuIconBox}>
                 <Ionicons
-                  name="folder-open-outline"
-                  size={20}
+                  name="cart-outline"
+                  size={19}
                   color={Colors.primary}
                 />
               </View>
               <View style={styles.menuTextWrap}>
-                <Text style={styles.menuTitle}>Koleksi Saya</Text>
+                <Text style={styles.menuTitle}>Keranjang Saya</Text>
                 <Text style={styles.menuSub}>
-                  Unduh & akses produk digital yang sudah dibeli
+                  {cartCount > 0
+                    ? `${cartCount} produk menunggu checkout`
+                    : 'Simpan produk sebelum checkout'}
                 </Text>
               </View>
+              {cartCount > 0 ? (
+                <View style={styles.countPill}>
+                  <Text style={styles.countPillText}>{cartCount}</Text>
+                </View>
+              ) : null}
               <Ionicons
                 name="chevron-forward"
                 size={18}
@@ -148,7 +268,7 @@ export function ProfileScreen() {
               <View style={styles.menuIconBox}>
                 <Ionicons
                   name="receipt-outline"
-                  size={20}
+                  size={19}
                   color={Colors.primary}
                 />
               </View>
@@ -164,38 +284,31 @@ export function ProfileScreen() {
                 color={Colors.textSecondary}
               />
             </Pressable>
-
-            <View style={styles.divider} />
-
-            <Pressable
-              onPress={logout}
-              style={({ pressed }) => [
-                styles.menuRow,
-                pressed && styles.rowPressed,
-              ]}
-            >
-              <View style={[styles.menuIconBox, styles.logoutIconBox]}>
-                <Ionicons
-                  name="log-out-outline"
-                  size={20}
-                  color={Colors.error}
-                />
-              </View>
-              <View style={styles.menuTextWrap}>
-                <Text style={[styles.menuTitle, styles.logoutText]}>
-                  Keluar dari Akun
-                </Text>
-                <Text style={styles.menuSub}>
-                  Akhiri sesi login Anda saat ini
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </Pressable>
           </View>
+
+          {/* Keluar */}
+          <Pressable
+            onPress={logout}
+            style={({ pressed }) => [
+              styles.logoutCard,
+              pressed && styles.rowPressed,
+            ]}
+          >
+            <View style={[styles.menuIconBox, styles.logoutIconBox]}>
+              <Ionicons name="log-out-outline" size={19} color={Colors.error} />
+            </View>
+            <View style={styles.menuTextWrap}>
+              <Text style={[styles.menuTitle, styles.logoutText]}>
+                Keluar dari Akun
+              </Text>
+              <Text style={styles.menuSub}>Akhiri sesi login Anda saat ini</Text>
+            </View>
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={Colors.textSecondary}
+            />
+          </Pressable>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -239,66 +352,166 @@ const styles = StyleSheet.create({
   },
   safeArea: {
     flex: 1,
-    backgroundColor: '#0F172A',
-  },
-  content: {
-    flexGrow: 1,
     backgroundColor: Colors.background,
   },
-  heroHeader: {
-    backgroundColor: '#0F172A',
-    alignItems: 'center',
-    paddingTop: Spacing.xl,
-    paddingBottom: Spacing.xxl,
-    paddingHorizontal: Spacing.lg,
-    borderBottomLeftRadius: 28,
-    borderBottomRightRadius: 28,
-    gap: 4,
-  },
-  avatar: {
-    width: 78,
-    height: 78,
-    borderRadius: Radius.pill,
-    backgroundColor: Colors.surface,
-    borderWidth: 3,
-    borderColor: Colors.primary,
-    marginBottom: Spacing.sm,
-  },
-  name: {
-    fontSize: 20,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  email: {
-    fontSize: 13,
-    color: '#94A3B8',
-  },
-  rolePill: {
-    marginTop: Spacing.sm,
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    backgroundColor: Colors.primary,
-    paddingHorizontal: Spacing.md,
+    justifyContent: 'space-between',
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: Spacing.md,
+    backgroundColor: Colors.background,
+    borderBottomWidth: 1,
+    borderBottomColor: Colors.border,
+  },
+  topBarTitle: {
+    ...Typography.headingMedium,
+    fontSize: 19,
+  },
+  commissionPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: Colors.primaryLight,
+    paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: Radius.pill,
   },
-  roleText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#FFFFFF',
+  commissionText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: Colors.primaryDark,
   },
-  bodyWrap: {
+  content: {
+    flexGrow: 1,
+    backgroundColor: Colors.surface,
+    padding: Spacing.lg,
+  },
+  innerMax: {
     width: '100%',
     maxWidth: 540,
     alignSelf: 'center',
+    gap: Spacing.md,
+  },
+  profileCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    backgroundColor: Colors.background,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.lg,
+    ...Shadows.soft,
+  },
+  avatar: {
+    width: 64,
+    height: 64,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.surface,
+    borderWidth: 2.5,
+    borderColor: Colors.primary,
+  },
+  identityText: {
+    flex: 1,
+    gap: 3,
+  },
+  name: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  email: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+  },
+  verifiedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginTop: 2,
+  },
+  verifiedText: {
+    fontSize: 11,
+    fontWeight: '600',
+    color: Colors.success,
+  },
+  sectionLabel: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.textSecondary,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    marginTop: Spacing.xs,
+    marginLeft: 4,
+  },
+  storeCard: {
+    backgroundColor: Colors.background,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    overflow: 'hidden',
+    ...Shadows.soft,
+  },
+  storeHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    padding: Spacing.lg,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9',
+  },
+  storeIconWrap: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickGrid: {
+    flexDirection: 'row',
+    padding: Spacing.sm,
+    gap: Spacing.sm,
+    backgroundColor: '#F8FAFF',
+  },
+  quickBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: Spacing.sm,
+    borderRadius: 12,
+    gap: 6,
+  },
+  quickIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.background,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  quickLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+  },
+  openStoreBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    backgroundColor: Colors.primaryLight,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
     padding: Spacing.lg,
   },
   menuCard: {
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.background,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: Colors.border,
     overflow: 'hidden',
     ...Shadows.soft,
   },
@@ -306,14 +519,27 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    padding: Spacing.lg,
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 14,
+  },
+  logoutCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    backgroundColor: Colors.background,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#FEE2E2',
+    paddingHorizontal: Spacing.lg,
+    paddingVertical: 14,
+    ...Shadows.soft,
   },
   rowPressed: {
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surface,
   },
   menuIconBox: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
     borderRadius: Radius.md,
     backgroundColor: Colors.primaryLight,
     alignItems: 'center',
@@ -328,12 +554,25 @@ const styles = StyleSheet.create({
   },
   menuTitle: {
     ...Typography.bodyMedium,
+    fontSize: 14,
   },
   logoutText: {
     color: Colors.error,
   },
   menuSub: {
     ...Typography.caption,
+    fontSize: 12,
+  },
+  countPill: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radius.pill,
+  },
+  countPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   divider: {
     height: 1,

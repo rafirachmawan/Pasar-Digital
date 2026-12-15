@@ -36,6 +36,92 @@ export const adminRepository = {
     };
   },
 
+  async findAllStoresWithProducts() {
+    const [storesRes, productsRes] = await Promise.all([
+      dbQuery(
+        `SELECT s.id, s.user_id, s.name, s.slug, s.description, s.logo_url,
+                s.bank_info, s.balance, s.created_at,
+                u.name AS owner_name, u.email AS owner_email,
+                (SELECT COUNT(*)::int FROM priority_subscriptions ps
+                 WHERE ps.store_id = s.id AND ps.status = 'ACTIVE' AND ps.end_date > NOW()) AS active_promos
+         FROM stores s
+         JOIN users u ON u.id = s.user_id
+         ORDER BY s.created_at ASC`
+      ),
+      dbQuery(
+        `SELECT id, store_id, category_id, title, description, price, file_format,
+                file_size_mb, file_key, preview_urls, is_active, created_at
+         FROM products
+         ORDER BY created_at DESC`
+      ),
+    ]);
+
+    const productsByStore = new Map();
+    for (const prod of productsRes.rows) {
+      if (!productsByStore.has(prod.store_id)) {
+        productsByStore.set(prod.store_id, []);
+      }
+      productsByStore.get(prod.store_id).push(prod);
+    }
+
+    return storesRes.rows.map((store) => {
+      const products = productsByStore.get(store.id) || [];
+      return {
+        ...store,
+        total_products: products.length,
+        products,
+      };
+    });
+  },
+
+  async findStoreById(storeId) {
+    const result = await dbQuery(
+      'SELECT id, user_id, name FROM stores WHERE id = $1 LIMIT 1',
+      [storeId]
+    );
+    return result.rows[0] || null;
+  },
+
+  async updateUserPasswordHash(userId, passwordHash) {
+    const result = await dbQuery(
+      'UPDATE users SET password_hash = $1 WHERE id = $2 RETURNING id, email',
+      [passwordHash, userId]
+    );
+    return result.rows[0] || null;
+  },
+
+  async createProductForStore({
+    id,
+    storeId,
+    categoryId,
+    title,
+    description,
+    price,
+    fileFormat,
+    fileSizeMb,
+    fileKey,
+    previewUrls,
+  }) {
+    const result = await dbQuery(
+      `INSERT INTO products (id, store_id, category_id, title, description, price, file_format, file_size_mb, file_key, preview_urls, is_active)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, TRUE)
+       RETURNING id, store_id, category_id, title, description, price, file_format, file_size_mb, file_key, preview_urls, is_active, created_at`,
+      [
+        id,
+        storeId,
+        categoryId,
+        title,
+        description,
+        price,
+        fileFormat,
+        fileSizeMb,
+        fileKey,
+        JSON.stringify(previewUrls),
+      ]
+    );
+    return result.rows[0];
+  },
+
   async findAllWithdraws() {
     const result = await dbQuery(
       `SELECT wt.id, wt.store_id, s.name AS store_name, s.bank_info,
@@ -134,6 +220,49 @@ export const adminRepository = {
       'SELECT id, name, duration_days, price, description FROM priority_packages ORDER BY duration_days ASC'
     );
     return result.rows;
+  },
+
+  async findAllPrioritySubscriptions() {
+    const result = await dbQuery(
+      `SELECT ps.id, ps.store_id, s.name AS store_name,
+              ps.title, ps.banner_url, ps.target_product_id,
+              p.title AS target_product_title,
+              ps.start_date, ps.end_date, ps.status
+       FROM priority_subscriptions ps
+       JOIN stores s ON s.id = ps.store_id
+       LEFT JOIN products p ON p.id = ps.target_product_id
+       ORDER BY ps.start_date DESC`
+    );
+    return result.rows;
+  },
+
+  async togglePrioritySubscription(id) {
+    const result = await dbQuery(
+      `UPDATE priority_subscriptions
+       SET status = CASE WHEN status = 'ACTIVE' THEN 'EXPIRED' ELSE 'ACTIVE' END
+       WHERE id = $1
+       RETURNING id, store_id, title, banner_url, target_product_id, start_date, end_date, status`,
+      [id]
+    );
+    return result.rows[0] || null;
+  },
+
+  async createPrioritySubscription({
+    id,
+    storeId,
+    title,
+    bannerUrl,
+    targetProductId,
+    startDate,
+    endDate,
+  }) {
+    const result = await dbQuery(
+      `INSERT INTO priority_subscriptions (id, store_id, title, banner_url, target_product_id, start_date, end_date, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 'ACTIVE')
+       RETURNING id, store_id, title, banner_url, target_product_id, start_date, end_date, status`,
+      [id, storeId, title, bannerUrl, targetProductId, startDate, endDate]
+    );
+    return result.rows[0];
   },
 
   async updatePriorityPackage(id, { name, price, durationDays, description }) {

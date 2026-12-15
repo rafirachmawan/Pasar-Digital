@@ -28,6 +28,39 @@ export function registerAdminRoutes(router) {
     sendSuccess(res, 200, 'Ringkasan admin berhasil diambil', data);
   });
 
+  // --- Daftar Toko & Produk ---
+  router.get('/api/admin/stores', async ({ req, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const stores = await adminService.listStores();
+    sendSuccess(res, 200, 'Daftar toko dan produk berhasil diambil', stores);
+  });
+
+  router.post('/api/admin/stores/:storeId/products', async ({ req, params, body, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const created = await adminService.createStoreProduct(params.storeId, body);
+      sendSuccess(res, 201, 'Produk berhasil ditambahkan ke toko', created);
+    } catch (err) {
+      handleErr(res, err);
+    }
+  });
+
+  router.post('/api/admin/stores/:storeId/reset-password', async ({ req, params, body, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const result = await adminService.resetStoreOwnerPassword(
+        params.storeId,
+        body.password
+      );
+      sendSuccess(res, 200, 'Password login toko berhasil diperbarui', result);
+    } catch (err) {
+      handleErr(res, err);
+    }
+  });
+
   // --- Approval Withdraw ---
   router.get('/api/admin/withdraws', async ({ req, res }) => {
     const admin = await requireAdmin(req, res);
@@ -118,6 +151,35 @@ export function registerAdminRoutes(router) {
     if (!admin) return;
     const rows = await adminService.listPriorityPackages();
     sendSuccess(res, 200, 'Daftar paket prioritas berhasil diambil', rows);
+  });
+
+  router.get('/api/admin/priority-subscriptions', async ({ req, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const rows = await adminService.listPrioritySubscriptions();
+    sendSuccess(res, 200, 'Daftar banner prioritas berhasil diambil', rows);
+  });
+
+  router.post('/api/admin/priority-subscriptions', async ({ req, body, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const created = await adminService.createPrioritySubscription(body);
+      sendSuccess(res, 201, 'Banner prioritas berhasil ditambahkan', created);
+    } catch (err) {
+      handleErr(res, err);
+    }
+  });
+
+  router.post('/api/admin/priority-subscriptions/:id/toggle', async ({ req, params, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const updated = await adminService.togglePrioritySubscription(params.id);
+      sendSuccess(res, 200, 'Status banner prioritas berhasil diperbarui', updated);
+    } catch (err) {
+      handleErr(res, err);
+    }
   });
 
   router.post('/api/admin/priority-packages/:id', async ({ req, params, body, res }) => {

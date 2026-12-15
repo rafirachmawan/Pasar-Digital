@@ -1,4 +1,6 @@
 import { signJwt } from '../../core/auth_middleware.js';
+import { hashPassword } from '../../core/password.js';
+import { uploadObject } from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
 import { adminRepository } from './admin.repository.js';
 
@@ -25,6 +27,75 @@ export const adminService = {
 
   async getOverview() {
     return adminRepository.getOverviewStats();
+  },
+
+  async listStores() {
+    return adminRepository.findAllStoresWithProducts();
+  },
+
+  async resetStoreOwnerPassword(storeId, rawPassword) {
+    const password = String(rawPassword || '').trim();
+    if (password.length < 6) {
+      throw new ServiceError(
+        400,
+        'Password minimal 6 karakter',
+        'VALIDATION_ERROR'
+      );
+    }
+    const store = await adminRepository.findStoreById(storeId);
+    if (!store) {
+      throw new ServiceError(404, 'Toko tidak ditemukan', 'STORE_NOT_FOUND');
+    }
+    const updated = await adminRepository.updateUserPasswordHash(
+      store.user_id,
+      hashPassword(password)
+    );
+    return {
+      store_id: store.id,
+      store_name: store.name,
+      email: updated?.email || null,
+    };
+  },
+
+  async createStoreProduct(storeId, body) {
+    const store = await adminRepository.findStoreById(storeId);
+    if (!store) {
+      throw new ServiceError(404, 'Toko tidak ditemukan', 'STORE_NOT_FOUND');
+    }
+
+    const { title, description, price, category_id, file_format } = body || {};
+    if (!title || !price || !category_id || !file_format) {
+      throw new ServiceError(
+        400,
+        'Judul, harga, kategori, dan format file wajib diisi',
+        'VALIDATION_ERROR'
+      );
+    }
+
+    const id = `prod_${Date.now()}`;
+    const formatUpper = String(file_format).toUpperCase();
+    const fileKey = `stores/${store.id}/${id}.${formatUpper.toLowerCase()}`;
+    await uploadObject(
+      fileKey,
+      Buffer.from(
+        `Digimart Product Asset\nStore: ${store.name}\nTitle: ${String(title).trim()}\nFormat: ${formatUpper}\n`,
+        'utf8'
+      ),
+      'text/plain; charset=utf-8'
+    );
+
+    return adminRepository.createProductForStore({
+      id,
+      storeId: store.id,
+      categoryId: String(category_id),
+      title: String(title).trim(),
+      description: String(description || '').trim(),
+      price: Number(price),
+      fileFormat: formatUpper,
+      fileSizeMb: 2.5,
+      fileKey,
+      previewUrls: [`https://picsum.photos/seed/${id}/800/600`],
+    });
   },
 
   async listWithdraws() {
@@ -90,6 +161,49 @@ export const adminService = {
 
   async listPriorityPackages() {
     return adminRepository.findAllPriorityPackages();
+  },
+
+  async listPrioritySubscriptions() {
+    return adminRepository.findAllPrioritySubscriptions();
+  },
+
+  async togglePrioritySubscription(id) {
+    const updated = await adminRepository.togglePrioritySubscription(id);
+    if (!updated) {
+      throw new ServiceError(404, 'Langganan banner tidak ditemukan', 'NOT_FOUND');
+    }
+    return updated;
+  },
+
+  async createPrioritySubscription(body) {
+    const { store_id, target_product_id = null, title, banner_url, duration_days = 7 } =
+      body || {};
+    if (!store_id || !title) {
+      throw new ServiceError(
+        400,
+        'Toko dan judul banner wajib diisi',
+        'VALIDATION_ERROR'
+      );
+    }
+    const store = await adminRepository.findStoreById(store_id);
+    if (!store) {
+      throw new ServiceError(404, 'Toko tidak ditemukan', 'STORE_NOT_FOUND');
+    }
+
+    const startDate = new Date();
+    const endDate = new Date(
+      startDate.getTime() + Number(duration_days || 7) * 24 * 60 * 60 * 1000
+    );
+    const id = `prio_${Date.now()}`;
+    return adminRepository.createPrioritySubscription({
+      id,
+      storeId: store.id,
+      title: String(title).trim(),
+      bannerUrl: banner_url || `https://picsum.photos/seed/${id}/1200/500`,
+      targetProductId: target_product_id || null,
+      startDate: startDate.toISOString(),
+      endDate: endDate.toISOString(),
+    });
   },
 
   async updatePriorityPackage(id, body) {

@@ -2,17 +2,16 @@ import React, { useEffect, useRef } from 'react';
 import { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Shadows, Spacing } from '../core/theme';
 import { useAuthStore } from '../features/auth/hooks/useAuthStore';
-import { RootStackParamList } from './RootNavigator';
+import { useCartStore } from '../features/cart/hooks/useCartStore';
 
 interface AnimatedTabButtonProps {
   icon: keyof typeof Ionicons.glyphMap;
   label: string;
   active: boolean;
+  badgeCount?: number;
   onPress: () => void;
 }
 
@@ -20,6 +19,7 @@ function AnimatedTabButton({
   icon,
   label,
   active,
+  badgeCount = 0,
   onPress,
 }: AnimatedTabButtonProps) {
   const pressScale = useRef(new Animated.Value(1)).current;
@@ -79,11 +79,20 @@ function AnimatedTabButton({
           },
         ]}
       >
-        <Ionicons
-          name={icon}
-          size={21}
-          color={active ? Colors.primary : Colors.textSecondary}
-        />
+        <View style={styles.iconWrap}>
+          <Ionicons
+            name={icon}
+            size={21}
+            color={active ? Colors.primary : Colors.textSecondary}
+          />
+          {badgeCount > 0 ? (
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {badgeCount > 9 ? '9+' : badgeCount}
+              </Text>
+            </View>
+          ) : null}
+        </View>
         <Text
           style={[styles.tabLabel, active && styles.tabLabelActive]}
           numberOfLines={1}
@@ -106,9 +115,7 @@ function AnimatedTabButton({
 
 export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
-  const stackNav =
-    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
-  const user = useAuthStore((s) => s.user);
+  const cartCount = useCartStore((s) => s.items.length);
   const activeRoute = state.routes[state.index]?.name;
 
   const fabScale = useRef(new Animated.Value(1)).current;
@@ -203,18 +210,11 @@ export function FloatingTabBar({ state, navigation }: BottomTabBarProps) {
         </View>
 
         <AnimatedTabButton
-          icon="storefront-outline"
-          label="Toko"
-          active={false}
-          onPress={() => {
-            if (!user) {
-              stackNav.navigate('Login');
-              return;
-            }
-            stackNav.navigate(
-              user.has_store ? 'SellerDashboard' : 'OpenStore'
-            );
-          }}
+          icon={activeRoute === 'Cart' ? 'cart' : 'cart-outline'}
+          label="Keranjang"
+          active={activeRoute === 'Cart'}
+          badgeCount={cartCount}
+          onPress={() => navigation.navigate('Cart')}
         />
 
         <AnimatedTabButton
@@ -259,6 +259,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+  },
+  iconWrap: {
+    position: 'relative',
+  },
+  badge: {
+    position: 'absolute',
+    top: -4,
+    right: -9,
+    minWidth: 16,
+    height: 16,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: Colors.surface,
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   tabLabel: {
     fontSize: 10,
