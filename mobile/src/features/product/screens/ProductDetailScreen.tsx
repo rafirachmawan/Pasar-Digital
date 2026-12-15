@@ -401,6 +401,29 @@ export function ProductDetailScreen({ route, navigation }: Props) {
               color={Colors.textPrimary}
             />
           </Pressable>
+          {!isOwnProduct ? (
+            <Pressable
+              onPress={() => {
+                if (!user) {
+                  navigation.navigate('Login');
+                  return;
+                }
+                navigation.navigate('ChatRoom', {
+                  storeId: product.store_id,
+                  buyerId: user.id,
+                  title: product.store?.name ?? product.store_name,
+                });
+              }}
+              style={styles.bottomIconBtn}
+              accessibilityLabel="Chat Penjual"
+            >
+              <Ionicons
+                name="chatbubble-ellipses-outline"
+                size={20}
+                color={Colors.textPrimary}
+              />
+            </Pressable>
+          ) : null}
           {!isOwnProduct && !isOwned ? (
             <Pressable
               onPress={() => {

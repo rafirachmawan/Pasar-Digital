@@ -64,6 +64,22 @@ export const productRepository = {
     return res.rows[0] || null;
   },
 
+  async countOrdersForProduct(productId) {
+    const res = await query(
+      'SELECT COUNT(*)::int AS cnt FROM orders WHERE product_id = $1',
+      [productId]
+    );
+    return res.rows[0]?.cnt ?? 0;
+  },
+
+  async deleteByIdAndStore(productId, storeId) {
+    const res = await query(
+      'DELETE FROM products WHERE id = $1 AND store_id = $2 RETURNING id',
+      [productId, storeId]
+    );
+    return res.rows[0] || null;
+  },
+
   async findReviewsByProductId(productId) {
     const res = await query(
       `SELECT pr.id, pr.product_id, pr.user_id, pr.rating, pr.comment, pr.created_at,

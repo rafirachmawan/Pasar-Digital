@@ -15,6 +15,8 @@ export interface StoreModel {
   logo_url: string | null;
   bank_info?: BankInfo;
   balance?: number;
+  follower_count?: number;
+  is_following?: boolean;
 }
 
 export interface StoreSaleItem {

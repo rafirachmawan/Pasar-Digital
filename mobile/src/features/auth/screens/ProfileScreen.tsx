@@ -295,6 +295,35 @@ export function ProfileScreen() {
             <View style={styles.divider} />
 
             <Pressable
+              onPress={() => navigation.navigate('ChatList')}
+              style={({ pressed }) => [
+                styles.menuRow,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.menuIconBox}>
+                <Ionicons
+                  name="chatbubbles-outline"
+                  size={19}
+                  color={Colors.primary}
+                />
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Pesan / Chat</Text>
+                <Text style={styles.menuSub}>
+                  Percakapan dengan penjual atau pembeli toko Anda
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable
               onPress={() => navigation.navigate('OrderHistory')}
               style={({ pressed }) => [
                 styles.menuRow,

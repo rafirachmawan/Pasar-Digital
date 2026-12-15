@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -43,6 +44,35 @@ export function EditProductScreen({ route, navigation }: Props) {
   const [isActive, setIsActive] = useState(product.is_active ?? true);
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const handleDelete = () => {
+    Alert.alert(
+      'Hapus Produk?',
+      'Produk yang sudah pernah dibeli tidak dapat dihapus permanen (cukup nonaktifkan). Lanjutkan hapus?',
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Hapus',
+          style: 'destructive',
+          onPress: async () => {
+            setIsDeleting(true);
+            setError(null);
+            try {
+              await productApi.deleteProduct(product.id);
+              navigation.goBack();
+            } catch (err) {
+              setError(
+                err instanceof Error ? err.message : 'Gagal menghapus produk'
+              );
+            } finally {
+              setIsDeleting(false);
+            }
+          },
+        },
+      ]
+    );
+  };
 
   const handleSave = async () => {
     const numericPrice = parseRupiahInput(price);
@@ -153,6 +183,16 @@ export function EditProductScreen({ route, navigation }: Props) {
               isLoading={isSaving}
               onPress={handleSave}
             />
+
+            <Pressable
+              onPress={handleDelete}
+              disabled={isDeleting || isSaving}
+              style={styles.deleteBtn}
+            >
+              <Text style={styles.deleteBtnText}>
+                {isDeleting ? 'Menghapus...' : 'Hapus Produk Permanen'}
+              </Text>
+            </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -250,6 +290,19 @@ const styles = StyleSheet.create({
   },
   errorText: {
     ...Typography.caption,
+    color: Colors.error,
+  },
+  deleteBtn: {
+    paddingVertical: 13,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    backgroundColor: Colors.errorSurface,
+    alignItems: 'center',
+  },
+  deleteBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
     color: Colors.error,
   },
 });

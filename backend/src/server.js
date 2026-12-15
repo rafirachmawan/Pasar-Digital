@@ -12,6 +12,8 @@ import { registerEntitlementRoutes } from './modules/entitlements/entitlement.ro
 import { registerWalletRoutes } from './modules/wallet/wallet.routes.js';
 import { registerPriorityRoutes } from './modules/priority/priority.routes.js';
 import { registerWishlistRoutes } from './modules/wishlist/wishlist.routes.js';
+import { registerNotificationRoutes } from './modules/notifications/notification.routes.js';
+import { registerChatRoutes } from './modules/chats/chat.routes.js';
 import { registerAdminRoutes } from './modules/admin/admin.routes.js';
 import { startSchedulers } from './core/scheduler.js';
 
@@ -32,6 +34,8 @@ registerEntitlementRoutes(router);
 registerWalletRoutes(router);
 registerPriorityRoutes(router);
 registerWishlistRoutes(router);
+registerNotificationRoutes(router);
+registerChatRoutes(router);
 registerAdminRoutes(router);
 
 const server = http.createServer((req, res) => {

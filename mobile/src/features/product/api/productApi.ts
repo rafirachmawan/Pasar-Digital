@@ -68,6 +68,9 @@ export const productApi = {
   updateProduct: (productId: string, payload: UpdateProductPayload) =>
     apiPost<ProductItem>(`/products/${productId}/update`, payload),
 
+  deleteProduct: (productId: string) =>
+    apiPost<{ id: string }>(`/products/${productId}/delete`),
+
   fetchReviews: (productId: string) =>
     apiGet<ProductReview[]>(`/products/${productId}/reviews`),
 

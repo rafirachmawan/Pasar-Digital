@@ -67,6 +67,21 @@ export function registerProductRoutes(router) {
     }
   });
 
+  router.post('/api/products/:id/delete', async ({ req, params, res }) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    try {
+      const deleted = await productService.deleteProduct(user.id, params.id);
+      sendSuccess(res, 200, 'Produk berhasil dihapus permanen', deleted);
+    } catch (err) {
+      if (err instanceof ServiceError) {
+        sendError(res, err.statusCode, err.message, err.errorCode);
+        return;
+      }
+      throw err;
+    }
+  });
+
   router.get('/api/products/:id/reviews', async ({ params, res }) => {
     const reviews = await productService.listReviews(params.id);
     sendSuccess(res, 200, 'Ulasan produk berhasil diambil', reviews);

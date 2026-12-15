@@ -16,10 +16,13 @@ import { LoginScreen } from '../features/auth/screens/LoginScreen';
 import { ProfileScreen } from '../features/auth/screens/ProfileScreen';
 import { WelcomeScreen } from '../features/auth/screens/WelcomeScreen';
 import { CartScreen } from '../features/cart/screens/CartScreen';
+import { ChatListScreen } from '../features/chat/screens/ChatListScreen';
+import { ChatRoomScreen } from '../features/chat/screens/ChatRoomScreen';
 import { CheckoutScreen } from '../features/checkout/screens/CheckoutScreen';
 import { ProductItem } from '../features/home/api/homeTypes';
 import { HomeScreen } from '../features/home/screens/HomeScreen';
 import { LibraryScreen } from '../features/library/screens/LibraryScreen';
+import { NotificationsScreen } from '../features/notifications/screens/NotificationsScreen';
 import { OrderHistoryScreen } from '../features/orders/screens/OrderHistoryScreen';
 import { PriorityPromoScreen } from '../features/priority_promo/screens/PriorityPromoScreen';
 import { EditProductScreen } from '../features/product/screens/EditProductScreen';
@@ -49,6 +52,9 @@ export type RootStackParamList = {
   PriorityPromo: undefined;
   OrderHistory: undefined;
   Wishlist: undefined;
+  Notifications: undefined;
+  ChatList: undefined;
+  ChatRoom: { storeId: string; buyerId: string; title?: string };
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -215,6 +221,21 @@ export function RootNavigator() {
             name="EditStore"
             component={EditStoreScreen}
             options={{ title: 'Edit Profil Toko' }}
+          />
+          <Stack.Screen
+            name="Notifications"
+            component={NotificationsScreen}
+            options={{ title: 'Notifikasi' }}
+          />
+          <Stack.Screen
+            name="ChatList"
+            component={ChatListScreen}
+            options={{ title: 'Pesan / Chat' }}
+          />
+          <Stack.Screen
+            name="ChatRoom"
+            component={ChatRoomScreen}
+            options={{ title: 'Chat' }}
           />
         </Stack.Navigator>
       </NavigationContainer>

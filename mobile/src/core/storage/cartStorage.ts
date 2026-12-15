@@ -1,15 +1,14 @@
 import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
-import { ProductItem } from '../../features/home/api/homeTypes';
 
-const CART_KEY = 'digimart_cart_state_v1';
+const CART_KEY = 'digimart_cart_ids_v2';
 
-export interface StoredCartData {
-  items: ProductItem[];
+export interface StoredCartIds {
+  productIds: string[];
   selectedIds: string[];
 }
 
-export async function getStoredCart(): Promise<StoredCartData> {
+export async function getStoredCartIds(): Promise<StoredCartIds> {
   try {
     let raw: string | null = null;
     if (Platform.OS === 'web') {
@@ -19,18 +18,22 @@ export async function getStoredCart(): Promise<StoredCartData> {
     } else {
       raw = await SecureStore.getItemAsync(CART_KEY);
     }
-    if (!raw) return { items: [], selectedIds: [] };
-    const parsed = JSON.parse(raw) as Partial<StoredCartData>;
+    if (!raw) return { productIds: [], selectedIds: [] };
+    const parsed = JSON.parse(raw) as Partial<StoredCartIds>;
     return {
-      items: Array.isArray(parsed.items) ? parsed.items : [],
-      selectedIds: Array.isArray(parsed.selectedIds) ? parsed.selectedIds : [],
+      productIds: Array.isArray(parsed.productIds)
+        ? parsed.productIds.filter((id): id is string => typeof id === 'string')
+        : [],
+      selectedIds: Array.isArray(parsed.selectedIds)
+        ? parsed.selectedIds.filter((id): id is string => typeof id === 'string')
+        : [],
     };
   } catch {
-    return { items: [], selectedIds: [] };
+    return { productIds: [], selectedIds: [] };
   }
 }
 
-export async function setStoredCart(data: StoredCartData): Promise<void> {
+export async function setStoredCartIds(data: StoredCartIds): Promise<void> {
   try {
     const raw = JSON.stringify(data);
     if (Platform.OS === 'web') {
@@ -41,6 +44,6 @@ export async function setStoredCart(data: StoredCartData): Promise<void> {
     }
     await SecureStore.setItemAsync(CART_KEY, raw);
   } catch {
-    // Abaikan jika penyimpanan melebihi batas atau gagal
+    // Abaikan jika penyimpanan gagal
   }
 }

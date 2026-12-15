@@ -1,3 +1,4 @@
+import { getSignedDownloadUrl, uploadObject } from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
 import { priorityRepository } from './priority.repository.js';
 
@@ -21,9 +22,17 @@ export const priorityService = {
       throw new ServiceError(404, 'Paket prioritas tidak ditemukan', 'PACKAGE_NOT_FOUND');
     }
 
-    const resolvedBannerUrl = banner_base64
-      ? `data:image/jpeg;base64,${banner_base64}`
-      : banner_url || 'https://picsum.photos/seed/newpromo/1200/500';
+    let resolvedBannerUrl =
+      banner_url || 'https://picsum.photos/seed/newpromo/1200/500';
+    if (banner_base64) {
+      const bannerKey = `banners/${userId}_${Date.now()}.jpg`;
+      await uploadObject(
+        bannerKey,
+        Buffer.from(String(banner_base64), 'base64'),
+        'image/jpeg'
+      );
+      resolvedBannerUrl = await getSignedDownloadUrl(bannerKey, 604800);
+    }
 
     const result = await priorityRepository.subscribeAtomic({
       userId,

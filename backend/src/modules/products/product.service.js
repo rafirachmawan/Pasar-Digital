@@ -1,4 +1,8 @@
-import { getSignedUploadUrl, uploadObject } from '../../core/storage.js';
+import {
+  getSignedDownloadUrl,
+  getSignedUploadUrl,
+  uploadObject,
+} from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
 import { productRepository } from './product.repository.js';
 
@@ -163,14 +167,24 @@ export const productService = {
       ? preview_base64_list
           .filter((item) => typeof item === 'string' && item.length > 0)
           .slice(0, 5)
-      : [];
+      : preview_base64
+        ? [String(preview_base64)]
+        : [];
 
     const previewUrls =
       base64Previews.length > 0
-        ? base64Previews.map((b64) => `data:image/jpeg;base64,${b64}`)
-        : preview_base64
-          ? [`data:image/jpeg;base64,${preview_base64}`]
-          : [`https://picsum.photos/seed/${id}/800/600`];
+        ? await Promise.all(
+            base64Previews.map(async (b64, idx) => {
+              const previewKey = `stores/${store.id}/previews/${id}_${idx}.jpg`;
+              await uploadObject(
+                previewKey,
+                Buffer.from(b64, 'base64'),
+                'image/jpeg'
+              );
+              return getSignedDownloadUrl(previewKey, 604800);
+            })
+          )
+        : [`https://picsum.photos/seed/${id}/800/600`];
 
     const created = await productRepository.create({
       id,
@@ -222,6 +236,30 @@ export const productService = {
       store_name: store.name,
       store_logo: store.logo_url,
     };
+  },
+
+  async deleteProduct(userId, productId) {
+    const store = await productRepository.findStoreByUserId(userId);
+    if (!store) {
+      throw new ServiceError(403, 'Anda belum memiliki toko', 'STORE_REQUIRED');
+    }
+    const orderCount = await productRepository.countOrdersForProduct(productId);
+    if (orderCount > 0) {
+      throw new ServiceError(
+        400,
+        'Produk sudah memiliki riwayat transaksi. Nonaktifkan saja agar pembeli lama tetap bisa mengunduh.',
+        'PRODUCT_HAS_ORDERS'
+      );
+    }
+    const deleted = await productRepository.deleteByIdAndStore(productId, store.id);
+    if (!deleted) {
+      throw new ServiceError(
+        404,
+        'Produk tidak ditemukan di toko Anda',
+        'PRODUCT_NOT_FOUND'
+      );
+    }
+    return deleted;
   },
 
   async listReviews(productId) {

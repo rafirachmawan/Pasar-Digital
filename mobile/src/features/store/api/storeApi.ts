@@ -17,4 +17,11 @@ export const storeApi = {
 
   updateMyStore: (payload: Partial<OpenStorePayload>) =>
     apiPost<StoreModel>('/stores/me/update', payload),
+
+  toggleFollow: (storeId: string) =>
+    apiPost<{
+      following: boolean;
+      follower_count: number;
+      is_following: boolean;
+    }>(`/stores/${storeId}/follow`),
 };

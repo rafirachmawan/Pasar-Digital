@@ -1,5 +1,6 @@
 import { withTransaction } from '../../core/db.js';
 import { ServiceError } from '../auth/auth.service.js';
+import { notificationRepository } from '../notifications/notification.repository.js';
 import { orderRepository } from './order.repository.js';
 
 export const orderService = {
@@ -95,12 +96,47 @@ export const orderService = {
         [`wtx_${Date.now()}`, order.store_id, order.amount, `Penjualan: ${productTitle}`]
       );
 
-      return { order: updatedOrderRes.rows[0] };
+      const storeRes = await client.query(
+        'SELECT user_id FROM stores WHERE id = $1 LIMIT 1',
+        [order.store_id]
+      );
+      const sellerUserId = storeRes.rows[0]?.user_id || null;
+
+      return {
+        order: updatedOrderRes.rows[0],
+        productTitle,
+        sellerUserId,
+      };
     });
 
     if (result.notFound) {
       throw new ServiceError(404, 'Pesanan tidak ditemukan', 'ORDER_NOT_FOUND');
     }
-    return result;
+    if (result.alreadyPaid) {
+      return result;
+    }
+
+    await Promise.all([
+      notificationRepository
+        .create({
+          userId: buyerId,
+          title: 'Pembayaran Berhasil',
+          body: `Aset "${result.productTitle}" sudah terbuka di Koleksi Saya.`,
+          type: 'ORDER_PAID',
+        })
+        .catch(() => {}),
+      result.sellerUserId
+        ? notificationRepository
+            .create({
+              userId: result.sellerUserId,
+              title: 'Penjualan Baru Masuk',
+              body: `"${result.productTitle}" terjual (+Rp${Number(result.order.amount).toLocaleString('id-ID')}).`,
+              type: 'NEW_SALE',
+            })
+            .catch(() => {})
+        : Promise.resolve(),
+    ]);
+
+    return { order: result.order };
   },
 };

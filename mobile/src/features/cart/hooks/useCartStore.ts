@@ -1,5 +1,9 @@
 import { create } from 'zustand';
-import { getStoredCart, setStoredCart } from '../../../core/storage/cartStorage';
+import {
+  getStoredCartIds,
+  setStoredCartIds,
+} from '../../../core/storage/cartStorage';
+import { homeApi } from '../../home/api/homeApi';
 import { ProductItem } from '../../home/api/homeTypes';
 
 interface CartState {
@@ -16,7 +20,10 @@ interface CartState {
 }
 
 function persistCart(items: ProductItem[], selectedIds: string[]) {
-  void setStoredCart({ items, selectedIds });
+  void setStoredCartIds({
+    productIds: items.map((i) => i.id),
+    selectedIds,
+  });
 }
 
 export const useCartStore = create<CartState>((set, get) => ({
@@ -24,8 +31,20 @@ export const useCartStore = create<CartState>((set, get) => ({
   selectedIds: [],
 
   hydrateCart: async () => {
-    const saved = await getStoredCart();
-    set({ items: saved.items, selectedIds: saved.selectedIds });
+    const saved = await getStoredCartIds();
+    if (saved.productIds.length === 0) return;
+    try {
+      const feed = await homeApi.fetchHome({ category: 'all' });
+      const byId = new Map(feed.products.map((p) => [p.id, p]));
+      const items = saved.productIds
+        .map((id) => byId.get(id))
+        .filter((item): item is ProductItem => Boolean(item));
+      const validIds = new Set(items.map((i) => i.id));
+      const selectedIds = saved.selectedIds.filter((id) => validIds.has(id));
+      set({ items, selectedIds });
+    } catch {
+      // Abaikan jika backend belum dapat dihubungi saat startup
+    }
   },
 
   addItem: (product) => {

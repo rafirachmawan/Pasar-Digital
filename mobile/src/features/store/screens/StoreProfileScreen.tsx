@@ -1,7 +1,9 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   FlatList,
   Image,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -9,6 +11,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import { ProductCard } from '../../../core/components/ProductCard';
 import {
   AppEmptyView,
@@ -17,6 +20,8 @@ import {
 } from '../../../core/components/StateViews';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { useAuthStore } from '../../auth/hooks/useAuthStore';
+import { useCartStore } from '../../cart/hooks/useCartStore';
 import { storeApi } from '../api/storeApi';
 import { StoreProfileData } from '../api/storeTypes';
 
@@ -26,6 +31,9 @@ export function StoreProfileScreen({ route, navigation }: Props) {
   const { storeId } = route.params;
   const { width } = useWindowDimensions();
   const numColumns = width >= 640 ? 3 : 2;
+  const user = useAuthStore((s) => s.user);
+  const cartItems = useCartStore((s) => s.items);
+  const addToCart = useCartStore((s) => s.addItem);
 
   const [data, setData] = useState<StoreProfileData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -78,16 +86,90 @@ export function StoreProfileScreen({ route, navigation }: Props) {
         contentContainerStyle={styles.content}
         ListHeaderComponent={
           <View style={styles.headerWrap}>
-            <View style={styles.storeCard}>
-              {data.store.logo_url ? (
-                <Image
-                  source={{ uri: data.store.logo_url }}
-                  style={styles.logo}
-                />
-              ) : null}
-              <View style={styles.storeInfo}>
-                <Text style={styles.storeName}>{data.store.name}</Text>
-                <Text style={styles.storeDesc}>{data.store.description}</Text>
+            <View style={styles.storeCardWrap}>
+              <View style={styles.storeCardTop}>
+                {data.store.logo_url ? (
+                  <Image
+                    source={{ uri: data.store.logo_url }}
+                    style={styles.logo}
+                  />
+                ) : null}
+                <View style={styles.storeInfo}>
+                  <Text style={styles.storeName}>{data.store.name}</Text>
+                  <Text style={styles.storeDesc}>{data.store.description}</Text>
+                  <Text style={styles.followerText}>
+                    {data.store.follower_count ?? 0} Pengikut •{' '}
+                    {data.products.length} Produk
+                  </Text>
+                </View>
+              </View>
+
+              <View style={styles.storeActionsRow}>
+                <Pressable
+                  onPress={async () => {
+                    if (!user) {
+                      navigation.navigate('Login');
+                      return;
+                    }
+                    try {
+                      const res = await storeApi.toggleFollow(data.store.id);
+                      setData((prev) =>
+                        prev
+                          ? {
+                              ...prev,
+                              store: {
+                                ...prev.store,
+                                follower_count: res.follower_count,
+                                is_following: res.is_following,
+                              },
+                            }
+                          : prev
+                      );
+                    } catch {
+                      // Abaikan
+                    }
+                  }}
+                  style={[
+                    styles.followBtn,
+                    data.store.is_following && styles.followBtnActive,
+                  ]}
+                >
+                  <Ionicons
+                    name={data.store.is_following ? 'checkmark' : 'add'}
+                    size={16}
+                    color={data.store.is_following ? Colors.primary : '#FFFFFF'}
+                  />
+                  <Text
+                    style={[
+                      styles.followBtnText,
+                      data.store.is_following && styles.followBtnTextActive,
+                    ]}
+                  >
+                    {data.store.is_following ? 'Mengikuti' : 'Ikuti Toko'}
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  onPress={() => {
+                    if (!user) {
+                      navigation.navigate('Login');
+                      return;
+                    }
+                    navigation.navigate('ChatRoom', {
+                      storeId: data.store.id,
+                      buyerId: user.id,
+                      title: data.store.name,
+                    });
+                  }}
+                  style={styles.chatStoreBtn}
+                >
+                  <Ionicons
+                    name="chatbubble-ellipses-outline"
+                    size={16}
+                    color={Colors.primary}
+                  />
+                  <Text style={styles.chatStoreBtnText}>Chat</Text>
+                </Pressable>
               </View>
             </View>
             <Text style={styles.catalogTitle}>
@@ -110,6 +192,19 @@ export function StoreProfileScreen({ route, navigation }: Props) {
               price={item.price}
               fileFormat={item.file_format}
               imageUrl={item.preview_urls[0]}
+              soldCount={item.sold_count}
+              ratingAvg={item.rating_avg}
+              inCart={cartItems.some((c) => c.id === item.id)}
+              onPressAdd={() => {
+                if (user?.store_id && user.store_id === item.store_id) {
+                  Alert.alert(
+                    'Produk Toko Sendiri',
+                    'Anda tidak dapat memasukkan produk toko Anda sendiri ke keranjang.'
+                  );
+                  return;
+                }
+                addToCart(item);
+              }}
               onPress={() =>
                 navigation.navigate('ProductDetail', { productId: item.id })
               }
@@ -136,16 +231,69 @@ const styles = StyleSheet.create({
     gap: Spacing.lg,
     marginBottom: Spacing.md,
   },
-  storeCard: {
+  storeCardWrap: {
+    backgroundColor: Colors.background,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.lg,
+    gap: Spacing.md,
+    ...Shadows.soft,
+  },
+  storeCardTop: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.md,
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
+  },
+  followerText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.primary,
+    marginTop: 2,
+  },
+  storeActionsRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  followBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  followBtnActive: {
+    backgroundColor: Colors.primaryLight,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
-    padding: Spacing.lg,
-    ...Shadows.card,
+    borderColor: Colors.primary,
+  },
+  followBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  followBtnTextActive: {
+    color: Colors.primary,
+  },
+  chatStoreBtn: {
+    paddingHorizontal: Spacing.lg,
+    height: 40,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    backgroundColor: Colors.background,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  chatStoreBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   logo: {
     width: 56,

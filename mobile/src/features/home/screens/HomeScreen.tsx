@@ -198,11 +198,11 @@ export function HomeScreen() {
                   if (!user) {
                     Alert.alert(
                       "Notifikasi Digimart",
-                      "Masuk ke akun Anda untuk melihat pembaruan pesanan dan promo terbaru."
+                      "Masuk ke akun Anda untuk melihat pembaruan pesanan, penjualan, dan pesan masuk."
                     );
                     return;
                   }
-                  navigation.navigate("OrderHistory");
+                  navigation.navigate("Notifications");
                 }}
               />
 

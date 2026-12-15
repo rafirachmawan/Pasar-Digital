@@ -30,15 +30,22 @@ export const storeService = {
     };
   },
 
-  async getPublicProfile(storeId) {
+  async getPublicProfile(storeId, viewerUserId = null) {
     const store = await storeRepository.findPublicById(storeId);
     if (!store) {
       throw new ServiceError(404, 'Toko tidak ditemukan', 'STORE_NOT_FOUND');
     }
 
-    const products = await storeRepository.findProductsByStoreId(store.id, true);
+    const [products, followerStats] = await Promise.all([
+      storeRepository.findProductsByStoreId(store.id, true),
+      storeRepository.getFollowerStats(store.id, viewerUserId),
+    ]);
     return {
-      store,
+      store: {
+        ...store,
+        follower_count: followerStats.follower_count,
+        is_following: followerStats.is_following,
+      },
       products: products.map((p) => ({
         ...p,
         store_name: store.name,
@@ -104,5 +111,13 @@ export const storeService = {
       description: description !== undefined ? String(description).trim() : null,
       bankInfo: nextBank,
     });
+  },
+
+  async toggleFollow(storeId, userId) {
+    const store = await storeRepository.findPublicById(storeId);
+    if (!store) {
+      throw new ServiceError(404, 'Toko tidak ditemukan', 'STORE_NOT_FOUND');
+    }
+    return storeRepository.toggleFollow(storeId, userId);
   },
 };

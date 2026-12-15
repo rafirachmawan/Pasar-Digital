@@ -19,12 +19,15 @@ export const storeRepository = {
 
   async findProductsByStoreId(storeId, activeOnly = false) {
     const whereClause = activeOnly
-      ? 'WHERE store_id = $1 AND is_active = TRUE'
-      : 'WHERE store_id = $1';
+      ? 'WHERE p.store_id = $1 AND p.is_active = TRUE'
+      : 'WHERE p.store_id = $1';
     const result = await dbQuery(
-      `SELECT id, store_id, category_id, title, description, price, file_format,
-              file_size_mb, file_key, preview_urls, is_active, created_at
-       FROM products ${whereClause} ORDER BY created_at DESC`,
+      `SELECT p.id, p.store_id, p.category_id, p.title, p.description, p.price, p.file_format,
+              p.file_size_mb, p.file_key, p.preview_urls, p.is_active, p.created_at,
+              (SELECT COUNT(*)::int FROM orders o WHERE o.product_id = p.id AND o.status = 'PAID') AS sold_count,
+              (SELECT ROUND(AVG(pr.rating)::numeric, 1)::float FROM product_reviews pr WHERE pr.product_id = p.id) AS rating_avg,
+              (SELECT COUNT(*)::int FROM product_reviews pr WHERE pr.product_id = p.id) AS review_count
+       FROM products p ${whereClause} ORDER BY p.created_at DESC`,
       [storeId]
     );
     return result.rows;
@@ -89,5 +92,44 @@ export const storeRepository = {
       [name, description, bankInfo ? JSON.stringify(bankInfo) : null, userId]
     );
     return result.rows[0] || null;
+  },
+
+  async getFollowerStats(storeId, viewerUserId = null) {
+    const countRes = await dbQuery(
+      'SELECT COUNT(*)::int AS cnt FROM store_followers WHERE store_id = $1',
+      [storeId]
+    );
+    let isFollowing = false;
+    if (viewerUserId) {
+      const fRes = await dbQuery(
+        'SELECT id FROM store_followers WHERE store_id = $1 AND user_id = $2 LIMIT 1',
+        [storeId, viewerUserId]
+      );
+      isFollowing = Boolean(fRes.rows[0]);
+    }
+    return {
+      follower_count: countRes.rows[0]?.cnt ?? 0,
+      is_following: isFollowing,
+    };
+  },
+
+  async toggleFollow(storeId, userId) {
+    const existing = await dbQuery(
+      'SELECT id FROM store_followers WHERE store_id = $1 AND user_id = $2 LIMIT 1',
+      [storeId, userId]
+    );
+    if (existing.rows[0]) {
+      await dbQuery('DELETE FROM store_followers WHERE id = $1', [
+        existing.rows[0].id,
+      ]);
+      const stats = await this.getFollowerStats(storeId, userId);
+      return { following: false, ...stats };
+    }
+    await dbQuery(
+      'INSERT INTO store_followers (id, store_id, user_id) VALUES ($1, $2, $3)',
+      [`fol_${Date.now()}`, storeId, userId]
+    );
+    const stats = await this.getFollowerStats(storeId, userId);
+    return { following: true, ...stats };
   },
 };
