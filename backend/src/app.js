@@ -47,3 +47,12 @@ export function createRouter() {
 
   return router;
 }
+
+let cachedDefaultRouter = null;
+
+export default async function handler(req, res) {
+  if (!cachedDefaultRouter) {
+    cachedDefaultRouter = createRouter();
+  }
+  return cachedDefaultRouter.handle(req, res);
+}
