@@ -22,6 +22,10 @@ import { registerAdminRoutes } from './modules/admin/admin.routes.js';
 export function createRouter() {
   const router = new Router();
 
+  router.get('/', ({ res }) => {
+    sendSuccess(res, 200, 'Digimart API aktif', { status: 'OK' });
+  });
+
   router.get('/api/health', ({ res }) => {
     sendSuccess(res, 200, 'Digimart API aktif', { status: 'OK' });
   });

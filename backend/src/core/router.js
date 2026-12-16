@@ -87,6 +87,18 @@ function parseJsonBody(req) {
       resolve({});
       return;
     }
+    if (req.body !== undefined) {
+      if (typeof req.body === 'string') {
+        try {
+          resolve(JSON.parse(req.body));
+        } catch {
+          resolve({});
+        }
+        return;
+      }
+      resolve(typeof req.body === 'object' && req.body !== null ? req.body : {});
+      return;
+    }
     let totalBytes = 0;
     let rejected = false;
     const chunks = [];
