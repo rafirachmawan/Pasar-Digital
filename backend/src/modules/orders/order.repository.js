@@ -20,10 +20,32 @@ export const orderRepository = {
 
   async findByIdAndBuyer(orderId, buyerId) {
     const res = await query(
-      `SELECT id, buyer_id, product_id, store_id, amount, platform_fee, payment_method,
-              status, payment_url, va_number, qris_string, created_at, paid_at
+      `SELECT id, buyer_id, product_id, store_id, amount, platform_fee, gateway_fee,
+              checkout_group_id, payment_method, bank_code, status, payment_url,
+              va_number, qris_string, qr_image_url, created_at, paid_at
        FROM orders WHERE id = $1 AND buyer_id = $2 LIMIT 1`,
       [orderId, buyerId]
+    );
+    return res.rows[0] || null;
+  },
+
+  async findByGroupAndBuyer(groupId, buyerId) {
+    const res = await query(
+      `SELECT id, buyer_id, product_id, store_id, amount, platform_fee, gateway_fee,
+              checkout_group_id, payment_method, bank_code, status, payment_url,
+              va_number, qris_string, qr_image_url, created_at, paid_at
+       FROM orders
+       WHERE (checkout_group_id = $1 OR id = $1) AND buyer_id = $2
+       ORDER BY created_at ASC`,
+      [groupId, buyerId]
+    );
+    return res.rows;
+  },
+
+  async findCustomerById(userId) {
+    const res = await query(
+      'SELECT id, name, email FROM users WHERE id = $1 LIMIT 1',
+      [userId]
     );
     return res.rows[0] || null;
   },
@@ -52,19 +74,29 @@ export const orderRepository = {
 
   async createOrder(data) {
     const res = await query(
-      `INSERT INTO orders (id, buyer_id, product_id, store_id, amount, platform_fee, payment_method, status, payment_url, va_number, qris_string)
-       VALUES ($1, $2, $3, $4, $5, 0, $6, 'PENDING', $7, $8, $9)
-       RETURNING id, buyer_id, product_id, store_id, amount, platform_fee, payment_method, status, payment_url, va_number, qris_string, created_at`,
+      `INSERT INTO orders (
+         id, buyer_id, product_id, store_id, amount, platform_fee, gateway_fee,
+         checkout_group_id, payment_method, bank_code, status, payment_url,
+         va_number, qris_string, qr_image_url
+       )
+       VALUES ($1, $2, $3, $4, $5, 0, $6, $7, $8, $9, 'PENDING', $10, $11, $12, $13)
+       RETURNING id, buyer_id, product_id, store_id, amount, platform_fee, gateway_fee,
+                 checkout_group_id, payment_method, bank_code, status, payment_url,
+                 va_number, qris_string, qr_image_url, created_at`,
       [
         data.id,
         data.buyerId,
         data.productId,
         data.storeId,
         data.amount,
+        data.gatewayFee ?? 0,
+        data.checkoutGroupId ?? data.id,
         data.paymentMethod,
+        data.bankCode ?? null,
         data.paymentUrl,
         data.vaNumber,
         data.qrisString,
+        data.qrImageUrl ?? null,
       ]
     );
     return res.rows[0];

@@ -36,6 +36,7 @@ import {
 import { RootStackParamList } from "../../../navigation/RootNavigator";
 import { useAuthStore } from "../../auth/hooks/useAuthStore";
 import { useCartStore } from "../../cart/hooks/useCartStore";
+import { notificationApi } from "../../notifications/api/notificationApi";
 import { HomeSortOption, homeApi } from "../api/homeApi";
 import { HomeFeed, ProductItem } from "../api/homeTypes";
 import { HomeNavbar } from "./components/HomeNavbar";
@@ -66,6 +67,7 @@ export function HomeScreen() {
   const [selectedCategory, setSelectedCategory] = useState("all");
   const [sortOption, setSortOption] = useState<HomeSortOption>("newest");
   const [showFilterModal, setShowFilterModal] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
   const bannerScrollRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -118,7 +120,17 @@ export function HomeScreen() {
   useFocusEffect(
     useCallback(() => {
       loadHome(false, true);
-    }, [loadHome]),
+      if (user) {
+        notificationApi
+          .fetchAll()
+          .then((list) => {
+            setUnreadCount(list.filter((n) => !n.is_read).length);
+          })
+          .catch(() => {});
+      } else {
+        setUnreadCount(0);
+      }
+    }, [loadHome, user]),
   );
 
   useEffect(() => {
@@ -194,6 +206,7 @@ export function HomeScreen() {
             {/* Clean Light Header (profesional, kontras tinggi, selaras footer) */}
             <View style={styles.cleanHeader}>
               <HomeNavbar
+                unreadCount={unreadCount}
                 onPressNotification={() => {
                   if (!user) {
                     Alert.alert(

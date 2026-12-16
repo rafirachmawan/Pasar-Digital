@@ -12,6 +12,7 @@ import {
 import { AppUpdateModal } from '../features/app_version/components/AppUpdateModal';
 import { useAuthStore } from '../features/auth/hooks/useAuthStore';
 import { useCartStore } from '../features/cart/hooks/useCartStore';
+import { useWishlistStore } from '../features/wishlist/hooks/useWishlistStore';
 import { LoginScreen } from '../features/auth/screens/LoginScreen';
 import { ProfileScreen } from '../features/auth/screens/ProfileScreen';
 import { WelcomeScreen } from '../features/auth/screens/WelcomeScreen';
@@ -87,6 +88,14 @@ export function RootNavigator() {
     void hydrateSession();
     void hydrateCart();
   }, [hydrateSession, hydrateCart]);
+
+  useEffect(() => {
+    if (user) {
+      void useWishlistStore.getState().loadWishlist();
+    } else {
+      useWishlistStore.getState().clearWishlist();
+    }
+  }, [user]);
 
   useEffect(() => {
     appVersionApi

@@ -1,82 +1,58 @@
 import { withTransaction } from '../../core/db.js';
+import {
+  calculateGatewayFee,
+  chargeMidtrans,
+  checkMidtransStatus,
+  isMidtransConfigured,
+  verifyMidtransSignature,
+} from '../../core/midtrans.js';
 import { ServiceError } from '../auth/auth.service.js';
 import { notificationRepository } from '../notifications/notification.repository.js';
 import { orderRepository } from './order.repository.js';
 
-export const orderService = {
-  async listByBuyer(buyerId) {
-    return orderRepository.findByBuyer(buyerId);
-  },
+async function settleGroupOrOrderAtomic(groupIdOrOrderId) {
+  const result = await withTransaction(async (client) => {
+    const ordersRes = await client.query(
+      `SELECT id, buyer_id, product_id, store_id, amount, status
+       FROM orders
+       WHERE checkout_group_id = $1 OR id = $1
+       FOR UPDATE`,
+      [groupIdOrOrderId]
+    );
 
-  async createOrder(buyerId, { product_id, payment_method = 'QRIS' }) {
-    const product = await orderRepository.findActiveProduct(product_id);
-    if (!product) {
-      throw new ServiceError(404, 'Produk tidak ditemukan', 'PRODUCT_NOT_FOUND');
+    const rows = ordersRes.rows;
+    if (rows.length === 0) return { notFound: true };
+
+    const pendingRows = rows.filter((r) => r.status !== 'PAID');
+    if (pendingRows.length === 0) {
+      return { alreadyPaid: true, orders: rows };
     }
 
-    if (product.store_owner_id === buyerId) {
-      throw new ServiceError(
-        400,
-        'Anda tidak dapat membeli produk dari toko Anda sendiri',
-        'CANNOT_BUY_OWN_PRODUCT'
-      );
-    }
+    const updatedOrders = [];
+    const notificationsToSend = [];
 
-    const owned = await orderRepository.hasEntitlement(buyerId, product.id);
-    if (owned) {
-      throw new ServiceError(
-        400,
-        'Anda sudah memiliki akses produk ini di Koleksi Saya',
-        'ALREADY_OWNED'
-      );
-    }
-
-    const orderId = `ord_${Date.now()}`;
-    const method = payment_method === 'VA' ? 'VA' : 'QRIS';
-    const order = await orderRepository.createOrder({
-      id: orderId,
-      buyerId,
-      productId: product.id,
-      storeId: product.store_id,
-      amount: product.price,
-      paymentMethod: method,
-      paymentUrl: `https://pay.example.com/${method.toLowerCase()}/${orderId}`,
-      vaNumber: method === 'VA' ? '8808123456789012' : null,
-      qrisString: method === 'QRIS' ? `000201010212DEMOQRIS${orderId}` : null,
-    });
-
-    return { order, product };
-  },
-
-  async getDetail(orderId, buyerId) {
-    const order = await orderRepository.findByIdAndBuyer(orderId, buyerId);
-    if (!order) {
-      throw new ServiceError(404, 'Pesanan tidak ditemukan', 'ORDER_NOT_FOUND');
-    }
-    const product = await orderRepository.findActiveProduct(order.product_id);
-    return { order, product };
-  },
-
-  async simulatePay(orderId, buyerId) {
-    const result = await withTransaction(async (client) => {
-      const orderRes = await client.query(
-        'SELECT id, buyer_id, product_id, store_id, amount, status FROM orders WHERE id = $1 AND buyer_id = $2 FOR UPDATE',
-        [orderId, buyerId]
-      );
-      const order = orderRes.rows[0];
-      if (!order) return { notFound: true };
-      if (order.status === 'PAID') return { alreadyPaid: true, order };
-
+    for (const order of pendingRows) {
       const updatedOrderRes = await client.query(
-        "UPDATE orders SET status = 'PAID', paid_at = NOW() WHERE id = $1 RETURNING id, buyer_id, product_id, store_id, amount, platform_fee, payment_method, status, payment_url, created_at, paid_at",
+        `UPDATE orders
+         SET status = 'PAID', paid_at = NOW()
+         WHERE id = $1
+         RETURNING id, buyer_id, product_id, store_id, amount, platform_fee, gateway_fee,
+                   checkout_group_id, payment_method, bank_code, status, payment_url,
+                   va_number, qris_string, qr_image_url, created_at, paid_at`,
         [order.id]
       );
+      updatedOrders.push(updatedOrderRes.rows[0]);
 
       await client.query(
         `INSERT INTO user_entitlements (id, user_id, product_id, order_id)
          VALUES ($1, $2, $3, $4)
          ON CONFLICT (user_id, product_id) DO NOTHING`,
-        [`ent_${Date.now()}`, order.buyer_id, order.product_id, order.id]
+        [
+          `ent_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          order.buyer_id,
+          order.product_id,
+          order.id,
+        ]
       );
 
       const productRes = await client.query(
@@ -93,50 +69,293 @@ export const orderService = {
       await client.query(
         `INSERT INTO wallet_transactions (id, store_id, type, amount, description, status)
          VALUES ($1, $2, 'CREDIT', $3, $4, 'COMPLETED')`,
-        [`wtx_${Date.now()}`, order.store_id, order.amount, `Penjualan: ${productTitle}`]
+        [
+          `wtx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          order.store_id,
+          order.amount,
+          `Penjualan: ${productTitle}`,
+        ]
       );
 
       const storeRes = await client.query(
         'SELECT user_id FROM stores WHERE id = $1 LIMIT 1',
         [order.store_id]
       );
-      const sellerUserId = storeRes.rows[0]?.user_id || null;
-
-      return {
-        order: updatedOrderRes.rows[0],
+      notificationsToSend.push({
+        buyerId: order.buyer_id,
+        sellerUserId: storeRes.rows[0]?.user_id || null,
         productTitle,
-        sellerUserId,
-      };
-    });
+        amount: order.amount,
+      });
+    }
 
-    if (result.notFound) {
+    return { alreadyPaid: false, orders: updatedOrders, notificationsToSend };
+  });
+
+  if (result.notFound) {
+    throw new ServiceError(404, 'Pesanan tidak ditemukan', 'ORDER_NOT_FOUND');
+  }
+
+  if (!result.alreadyPaid && Array.isArray(result.notificationsToSend)) {
+    for (const item of result.notificationsToSend) {
+      await Promise.all([
+        notificationRepository
+          .create({
+            userId: item.buyerId,
+            title: 'Pembayaran Berhasil',
+            body: `Aset "${item.productTitle}" sudah terbuka di Koleksi Saya.`,
+            type: 'ORDER_PAID',
+          })
+          .catch(() => {}),
+        item.sellerUserId
+          ? notificationRepository
+              .create({
+                userId: item.sellerUserId,
+                title: 'Penjualan Baru Masuk',
+                body: `"${item.productTitle}" terjual (+Rp${Number(item.amount).toLocaleString('id-ID')}).`,
+                type: 'NEW_SALE',
+              })
+              .catch(() => {})
+          : Promise.resolve(),
+      ]);
+    }
+  }
+
+  return result;
+}
+
+export const orderService = {
+  async listByBuyer(buyerId) {
+    return orderRepository.findByBuyer(buyerId);
+  },
+
+  async createGroupCheckout(
+    buyerId,
+    { product_ids = [], payment_method = 'QRIS', bank_code = 'bca' }
+  ) {
+    const ids = Array.isArray(product_ids)
+      ? [...new Set(product_ids.map((id) => String(id).trim()).filter(Boolean))]
+      : [];
+    if (ids.length === 0) {
+      throw new ServiceError(
+        400,
+        'Pilih minimal 1 produk untuk checkout',
+        'VALIDATION_ERROR'
+      );
+    }
+
+    const products = [];
+    for (const productId of ids) {
+      const product = await orderRepository.findActiveProduct(productId);
+      if (!product) {
+        throw new ServiceError(
+          404,
+          'Produk tidak ditemukan atau nonaktif',
+          'PRODUCT_NOT_FOUND'
+        );
+      }
+      if (product.store_owner_id === buyerId) {
+        throw new ServiceError(
+          400,
+          'Anda tidak dapat membeli produk dari toko Anda sendiri',
+          'CANNOT_BUY_OWN_PRODUCT'
+        );
+      }
+      const owned = await orderRepository.hasEntitlement(buyerId, product.id);
+      if (owned) {
+        throw new ServiceError(
+          400,
+          `Produk "${product.title}" sudah Anda miliki di Koleksi Saya`,
+          'ALREADY_OWNED'
+        );
+      }
+      products.push(product);
+    }
+
+    const method = payment_method === 'VA' ? 'VA' : 'QRIS';
+    const subtotal = products.reduce((sum, p) => sum + Number(p.price), 0);
+    const gatewayFee = calculateGatewayFee(subtotal, method);
+    const totalAmount = subtotal + gatewayFee;
+    const groupId = `GRP-${Date.now()}`;
+    const customer = await orderRepository.findCustomerById(buyerId);
+
+    const itemDetails = products.map((p) => ({
+      id: p.id,
+      price: Number(p.price),
+      quantity: 1,
+      name: String(p.title).slice(0, 50),
+    }));
+    if (gatewayFee > 0) {
+      itemDetails.push({
+        id: 'GATEWAY_FEE',
+        price: gatewayFee,
+        quantity: 1,
+        name:
+          method === 'VA'
+            ? 'Biaya Layanan Virtual Account'
+            : 'Biaya Layanan QRIS (0.7%)',
+      });
+    }
+
+    let gatewayRes;
+    try {
+      gatewayRes = await chargeMidtrans({
+        groupId,
+        grossAmount: totalAmount,
+        paymentMethod: method,
+        bankCode: bank_code,
+        customer,
+        items: itemDetails,
+      });
+    } catch (err) {
+      throw new ServiceError(
+        502,
+        err instanceof Error ? err.message : 'Gagal menghubungi Midtrans',
+        'PAYMENT_GATEWAY_ERROR'
+      );
+    }
+
+    const createdOrders = [];
+    for (let i = 0; i < products.length; i += 1) {
+      const prod = products[i];
+      const orderId = `ord_${Date.now()}_${i}`;
+      const order = await orderRepository.createOrder({
+        id: orderId,
+        buyerId,
+        productId: prod.id,
+        storeId: prod.store_id,
+        amount: prod.price,
+        gatewayFee: i === 0 ? gatewayFee : 0,
+        checkoutGroupId: groupId,
+        paymentMethod: method,
+        bankCode: gatewayRes.bankCode,
+        paymentUrl: gatewayRes.paymentUrl,
+        vaNumber: gatewayRes.vaNumber,
+        qrisString: gatewayRes.qrisString,
+        qrImageUrl: gatewayRes.qrImageUrl,
+      });
+      createdOrders.push(order);
+    }
+
+    return {
+      checkout_group_id: groupId,
+      subtotal,
+      gateway_fee: gatewayFee,
+      total_amount: totalAmount,
+      payment_method: method,
+      bank_code: gatewayRes.bankCode,
+      va_number: gatewayRes.vaNumber,
+      qris_string: gatewayRes.qrisString,
+      qr_image_url: gatewayRes.qrImageUrl,
+      is_midtrans_live: gatewayRes.isMidtransLive,
+      orders: createdOrders,
+      products,
+    };
+  },
+
+  async createOrder(buyerId, { product_id, payment_method = 'QRIS', bank_code = 'bca' }) {
+    const checkout = await this.createGroupCheckout(buyerId, {
+      product_ids: [product_id],
+      payment_method,
+      bank_code,
+    });
+    return {
+      order: checkout.orders[0],
+      product: checkout.products[0],
+      checkout_group_id: checkout.checkout_group_id,
+      gateway_fee: checkout.gateway_fee,
+      total_amount: checkout.total_amount,
+      qr_image_url: checkout.qr_image_url,
+      is_midtrans_live: checkout.is_midtrans_live,
+    };
+  },
+
+  async getDetail(orderId, buyerId) {
+    const order = await orderRepository.findByIdAndBuyer(orderId, buyerId);
+    if (!order) {
       throw new ServiceError(404, 'Pesanan tidak ditemukan', 'ORDER_NOT_FOUND');
     }
-    if (result.alreadyPaid) {
-      return result;
+    const product = await orderRepository.findActiveProduct(order.product_id);
+    return { order, product };
+  },
+
+  async checkGroupStatus(groupId, buyerId) {
+    const orders = await orderRepository.findByGroupAndBuyer(groupId, buyerId);
+    if (orders.length === 0) {
+      throw new ServiceError(404, 'Tagihan tidak ditemukan', 'ORDER_NOT_FOUND');
     }
 
-    await Promise.all([
-      notificationRepository
-        .create({
-          userId: buyerId,
-          title: 'Pembayaran Berhasil',
-          body: `Aset "${result.productTitle}" sudah terbuka di Koleksi Saya.`,
-          type: 'ORDER_PAID',
-        })
-        .catch(() => {}),
-      result.sellerUserId
-        ? notificationRepository
-            .create({
-              userId: result.sellerUserId,
-              title: 'Penjualan Baru Masuk',
-              body: `"${result.productTitle}" terjual (+Rp${Number(result.order.amount).toLocaleString('id-ID')}).`,
-              type: 'NEW_SALE',
-            })
-            .catch(() => {})
-        : Promise.resolve(),
-    ]);
+    const allPaid = orders.every((o) => o.status === 'PAID');
+    if (allPaid) {
+      return { status: 'PAID', orders };
+    }
 
-    return { order: result.order };
+    if (isMidtransConfigured()) {
+      const mtStatus = await checkMidtransStatus(groupId);
+      const txStatus = mtStatus?.transaction_status;
+      const fraudStatus = mtStatus?.fraud_status;
+      const isSettled =
+        txStatus === 'settlement' ||
+        (txStatus === 'capture' && fraudStatus !== 'challenge');
+
+      if (isSettled) {
+        const settled = await settleGroupOrOrderAtomic(groupId);
+        return { status: 'PAID', orders: settled.orders };
+      }
+    }
+
+    return { status: orders[0].status, orders };
+  },
+
+  async handleMidtransWebhook(payload) {
+    const {
+      order_id: orderId,
+      status_code: statusCode,
+      gross_amount: grossAmount,
+      signature_key: signatureKey,
+      transaction_status: txStatus,
+      fraud_status: fraudStatus,
+    } = payload || {};
+
+    if (!orderId) {
+      throw new ServiceError(400, 'order_id wajib ada', 'VALIDATION_ERROR');
+    }
+
+    const validSig = verifyMidtransSignature({
+      orderId,
+      statusCode,
+      grossAmount,
+      signatureKey,
+    });
+    if (!validSig) {
+      throw new ServiceError(401, 'Signature Midtrans tidak valid', 'INVALID_SIGNATURE');
+    }
+
+    const isPaid =
+      txStatus === 'settlement' ||
+      (txStatus === 'capture' && fraudStatus !== 'challenge');
+
+    if (isPaid) {
+      const settled = await settleGroupOrOrderAtomic(orderId);
+      return { settled: true, alreadyPaid: settled.alreadyPaid, orders: settled.orders };
+    }
+
+    return { settled: false, transaction_status: txStatus };
+  },
+
+  async simulatePay(orderIdOrGroupId, buyerId) {
+    const orders = await orderRepository.findByGroupAndBuyer(
+      orderIdOrGroupId,
+      buyerId
+    );
+    if (orders.length === 0) {
+      throw new ServiceError(404, 'Pesanan tidak ditemukan', 'ORDER_NOT_FOUND');
+    }
+    const settled = await settleGroupOrOrderAtomic(orderIdOrGroupId);
+    return {
+      alreadyPaid: settled.alreadyPaid,
+      order: settled.orders[0],
+      orders: settled.orders,
+    };
   },
 };

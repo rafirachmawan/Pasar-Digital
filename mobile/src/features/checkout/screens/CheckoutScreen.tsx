@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  Alert,
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -28,6 +30,17 @@ const STEPS = [
   { num: 3, label: 'Selesai' },
 ];
 
+const VA_BANKS: { id: 'bca' | 'bni' | 'bri'; label: string }[] = [
+  { id: 'bca', label: 'BCA VA' },
+  { id: 'bni', label: 'BNI VA' },
+  { id: 'bri', label: 'BRI VA' },
+];
+
+function computeGatewayFee(subtotal: number, method: 'QRIS' | 'VA') {
+  if (subtotal <= 0) return 0;
+  return method === 'VA' ? 4000 : Math.ceil(subtotal * 0.007);
+}
+
 export function CheckoutScreen({ route, navigation }: Props) {
   const { product: initialProduct, products: initialProducts, orderId } =
     route.params;
@@ -38,10 +51,14 @@ export function CheckoutScreen({ route, navigation }: Props) {
     return [];
   });
   const [paymentMethod, setPaymentMethod] = useState<'QRIS' | 'VA'>('QRIS');
+  const [bankCode, setBankCode] = useState<'bca' | 'bni' | 'bri'>('bca');
   const [createdOrders, setCreatedOrders] = useState<OrderModel[]>([]);
+  const [checkoutGroupId, setCheckoutGroupId] = useState<string | null>(null);
+  const [isMidtransLive, setIsMidtransLive] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [isFetchingOrder, setIsFetchingOrder] = useState(Boolean(orderId));
 
   useEffect(() => {
@@ -54,9 +71,17 @@ export function CheckoutScreen({ route, navigation }: Props) {
       .then((res) => {
         if (!active) return;
         setCreatedOrders([res.order]);
+        setCheckoutGroupId(res.order.checkout_group_id || res.order.id);
         setCheckoutProducts(res.product ? [res.product] : []);
         if (res.order.payment_method === 'VA') {
           setPaymentMethod('VA');
+          if (
+            res.order.bank_code === 'bca' ||
+            res.order.bank_code === 'bni' ||
+            res.order.bank_code === 'bri'
+          ) {
+            setBankCode(res.order.bank_code);
+          }
         }
         if (res.order.status === 'PAID') {
           setIsCompleted(true);
@@ -77,41 +102,96 @@ export function CheckoutScreen({ route, navigation }: Props) {
   }, [orderId]);
 
   const primaryOrder = createdOrders[0] ?? null;
-  const totalAmount = checkoutProducts.reduce((sum, p) => sum + p.price, 0);
+  const subtotal = checkoutProducts.reduce((sum, p) => sum + p.price, 0);
+  const gatewayFee = primaryOrder
+    ? createdOrders.reduce((sum, o) => sum + Number(o.gateway_fee || 0), 0)
+    : computeGatewayFee(subtotal, paymentMethod);
+  const totalAmount = subtotal + gatewayFee;
   const currentStep = isCompleted ? 3 : createdOrders.length > 0 ? 2 : 1;
+
+  const markPaidSuccess = useCallback(
+    (paidOrders: OrderModel[]) => {
+      setCreatedOrders(paidOrders);
+      removeManyFromCart(checkoutProducts.map((p) => p.id));
+      setIsCompleted(true);
+    },
+    [checkoutProducts, removeManyFromCart]
+  );
+
+  const handleCheckStatus = useCallback(
+    async (silent = false) => {
+      const targetGroup = checkoutGroupId || primaryOrder?.id;
+      if (!targetGroup) return;
+      if (!silent) setIsCheckingStatus(true);
+      try {
+        const res = await checkoutApi.checkGroupStatus(targetGroup);
+        if (res.status === 'PAID') {
+          markPaidSuccess(res.orders);
+        } else if (!silent) {
+          Alert.alert(
+            'Menunggu Pembayaran',
+            'Pembayaran belum masuk di Midtrans. Selesaikan pembayaran terlebih dahulu.'
+          );
+        }
+      } catch (err) {
+        if (!silent) {
+          setError(
+            err instanceof Error ? err.message : 'Gagal memeriksa status'
+          );
+        }
+      } finally {
+        if (!silent) setIsCheckingStatus(false);
+      }
+    },
+    [checkoutGroupId, primaryOrder?.id, markPaidSuccess]
+  );
+
+  // Auto-poll status setiap 5 detik saat menunggu pembayaran Midtrans di Step 2
+  useEffect(() => {
+    if (currentStep !== 2 || !checkoutGroupId) return;
+    const timer = setInterval(() => {
+      void handleCheckStatus(true);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [currentStep, checkoutGroupId, handleCheckStatus]);
 
   const handleCreateOrder = async () => {
     if (checkoutProducts.length === 0) return;
     setError(null);
     setIsLoading(true);
     try {
-      const results = await Promise.all(
-        checkoutProducts.map((item) =>
-          checkoutApi.createOrder({
-            product_id: item.id,
-            payment_method: paymentMethod,
-          })
-        )
-      );
-      setCreatedOrders(results.map((r) => r.order));
+      const res = await checkoutApi.createGroupCheckout({
+        product_ids: checkoutProducts.map((p) => p.id),
+        payment_method: paymentMethod,
+        bank_code: paymentMethod === 'VA' ? bankCode : undefined,
+      });
+      setCreatedOrders(res.orders);
+      setCheckoutGroupId(res.checkout_group_id);
+      setIsMidtransLive(Boolean(res.is_midtrans_live));
+      const firstOrder = res.orders?.[0];
+      if (
+        firstOrder &&
+        !firstOrder.qr_image_url &&
+        !firstOrder.va_number &&
+        firstOrder.payment_url
+      ) {
+        Linking.openURL(firstOrder.payment_url).catch(() => {});
+      }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membuat pesanan');
+      setError(err instanceof Error ? err.message : 'Gagal membuat tagihan');
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleSimulatePay = async () => {
-    if (createdOrders.length === 0) return;
+    const targetId = checkoutGroupId || primaryOrder?.id;
+    if (!targetId) return;
     setError(null);
     setIsLoading(true);
     try {
-      const results = await Promise.all(
-        createdOrders.map((ord) => checkoutApi.simulatePay(ord.id))
-      );
-      setCreatedOrders(results.map((r) => r.order));
-      removeManyFromCart(checkoutProducts.map((p) => p.id));
-      setIsCompleted(true);
+      const res = await checkoutApi.simulatePay(targetId);
+      markPaidSuccess(res.orders && res.orders.length > 0 ? res.orders : [res.order]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Simulasi pembayaran gagal');
     } finally {
@@ -140,7 +220,6 @@ export function CheckoutScreen({ route, navigation }: Props) {
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      {/* Top Bar + 3-Step Stepper (sesuai referensi Shopify Layar 3) */}
       <View style={styles.topHeader}>
         <View style={styles.headerRow}>
           <Pressable
@@ -213,7 +292,6 @@ export function CheckoutScreen({ route, navigation }: Props) {
       >
         <View style={styles.innerMaxWidth}>
           {isCompleted && primaryOrder ? (
-            /* Layar 4 Referensi: Order Placed + Timeline */
             <View style={styles.successWrap}>
               <View style={styles.successIconOuter}>
                 <Ionicons name="checkmark" size={34} color="#FFFFFF" />
@@ -311,7 +389,19 @@ export function CheckoutScreen({ route, navigation }: Props) {
                 <View style={styles.feeDivider} />
 
                 <View style={styles.feeLine}>
-                  <Text style={styles.feeLabel}>Biaya Platform</Text>
+                  <Text style={styles.feeLabel}>Subtotal Produk</Text>
+                  <Text style={styles.feeValue}>{formatRupiah(subtotal)}</Text>
+                </View>
+
+                <View style={styles.feeLine}>
+                  <Text style={styles.feeLabel}>
+                    Biaya Admin ({paymentMethod === 'VA' ? 'VA' : 'QRIS 0.7%'})
+                  </Text>
+                  <Text style={styles.feeValue}>{formatRupiah(gatewayFee)}</Text>
+                </View>
+
+                <View style={styles.feeLine}>
+                  <Text style={styles.feeLabel}>Komisi Platform</Text>
                   <Text style={styles.feeFree}>Gratis (0%)</Text>
                 </View>
 
@@ -355,13 +445,13 @@ export function CheckoutScreen({ route, navigation }: Props) {
                         <View style={styles.methodInfo}>
                           <Text style={styles.methodTitle}>
                             {method === 'QRIS'
-                              ? 'QRIS (Instan)'
-                              : 'Virtual Account (Transfer Bank)'}
+                              ? 'QRIS (Instan • Biaya 0.7%)'
+                              : 'Virtual Account (Biaya Rp4.000)'}
                           </Text>
                           <Text style={styles.methodSub}>
                             {method === 'QRIS'
                               ? 'Scan dari e-wallet atau mobile banking'
-                              : 'Verifikasi otomatis tanpa upload bukti'}
+                              : 'Transfer bank verifikasi otomatis Midtrans'}
                           </Text>
                         </View>
                         <Ionicons
@@ -372,12 +462,42 @@ export function CheckoutScreen({ route, navigation }: Props) {
                       </Pressable>
                     );
                   })}
+
+                  {paymentMethod === 'VA' ? (
+                    <View style={styles.bankRow}>
+                      {VA_BANKS.map((bank) => {
+                        const active = bankCode === bank.id;
+                        return (
+                          <Pressable
+                            key={bank.id}
+                            onPress={() => setBankCode(bank.id)}
+                            style={[
+                              styles.bankChip,
+                              active && styles.bankChipActive,
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.bankChipText,
+                                active && styles.bankChipTextActive,
+                              ]}
+                            >
+                              {bank.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                  ) : null}
                 </View>
               ) : (
                 <View style={styles.invoiceCard}>
                   <View style={styles.invoiceHeaderRow}>
                     <Text style={styles.invoiceStatus}>
                       Tagihan {primaryOrder.payment_method}
+                      {primaryOrder.bank_code
+                        ? ` (${primaryOrder.bank_code.toUpperCase()})`
+                        : ''}
                     </Text>
                     <View style={styles.pendingPill}>
                       <Text style={styles.pendingPillText}>
@@ -386,17 +506,35 @@ export function CheckoutScreen({ route, navigation }: Props) {
                     </View>
                   </View>
                   <Text style={styles.invoiceMeta}>
-                    Order ID: {createdOrders.map((o) => o.id).join(', ')}
+                    Ref Midtrans: {checkoutGroupId || primaryOrder.id}
                   </Text>
+
+                  {primaryOrder.qr_image_url ? (
+                    <View style={styles.qrBox}>
+                      <Image
+                        source={{ uri: primaryOrder.qr_image_url }}
+                        style={styles.qrImage}
+                        resizeMode="contain"
+                      />
+                      <Text style={styles.codeLabel}>
+                        Scan QRIS di atas dengan e-wallet / Simulator Midtrans
+                      </Text>
+                    </View>
+                  ) : null}
+
                   {primaryOrder.va_number ? (
                     <View style={styles.codeBox}>
-                      <Text style={styles.codeLabel}>Nomor Virtual Account</Text>
-                      <Text style={styles.invoiceCode}>
+                      <Text style={styles.codeLabel}>
+                        Nomor Virtual Account (
+                        {(primaryOrder.bank_code || 'BCA').toUpperCase()})
+                      </Text>
+                      <Text style={styles.invoiceCode} selectable>
                         {primaryOrder.va_number}
                       </Text>
                     </View>
                   ) : null}
-                  {primaryOrder.qris_string ? (
+
+                  {primaryOrder.qris_string && !primaryOrder.qr_image_url ? (
                     <View style={styles.codeBox}>
                       <Text style={styles.codeLabel}>Kode Pembayaran QRIS</Text>
                       <Text style={styles.invoiceMeta} numberOfLines={2}>
@@ -404,6 +542,42 @@ export function CheckoutScreen({ route, navigation }: Props) {
                       </Text>
                     </View>
                   ) : null}
+
+                  {primaryOrder.payment_url &&
+                  !primaryOrder.qr_image_url &&
+                  !primaryOrder.va_number ? (
+                    <AppButton
+                      label="Buka Halaman Pembayaran Midtrans"
+                      iconName="open-outline"
+                      onPress={() => {
+                        if (primaryOrder.payment_url) {
+                          Linking.openURL(primaryOrder.payment_url).catch(() => {
+                            Alert.alert(
+                              'Gagal Membuka Link',
+                              'Salin atau buka URL pembayaran dari browser Anda.'
+                            );
+                          });
+                        }
+                      }}
+                    />
+                  ) : null}
+
+                  <Pressable
+                    onPress={() => void handleCheckStatus(false)}
+                    disabled={isCheckingStatus}
+                    style={styles.checkStatusBtn}
+                  >
+                    <Ionicons
+                      name="refresh-outline"
+                      size={16}
+                      color={Colors.primary}
+                    />
+                    <Text style={styles.checkStatusText}>
+                      {isCheckingStatus
+                        ? 'Memeriksa Midtrans...'
+                        : 'Cek Status Pembayaran'}
+                    </Text>
+                  </Pressable>
                 </View>
               )}
 
@@ -436,7 +610,11 @@ export function CheckoutScreen({ route, navigation }: Props) {
             />
           ) : (
             <AppButton
-              label="Simulasi Bayar Berhasil"
+              label={
+                isMidtransLive
+                  ? 'Simulasi Bayar Lunas (Dev)'
+                  : 'Simulasi Bayar Berhasil'
+              }
               iconName="checkmark-done-outline"
               isLoading={isLoading}
               onPress={handleSimulatePay}
@@ -454,11 +632,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
   },
   topHeader: {
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.background,
     borderBottomWidth: 1,
     borderBottomColor: '#F1F5F9',
     paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.xs,
+    paddingTop: Spacing.sm,
     paddingBottom: Spacing.md,
     gap: Spacing.md,
   },
@@ -471,12 +649,13 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
   },
   headerTitle: {
     ...Typography.headingMedium,
+    fontSize: 17,
   },
   headerSpacer: {
     width: 38,
@@ -615,6 +794,11 @@ const styles = StyleSheet.create({
   feeLabel: {
     ...Typography.caption,
   },
+  feeValue: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textPrimary,
+  },
   feeFree: {
     fontSize: 12,
     fontWeight: '700',
@@ -676,6 +860,32 @@ const styles = StyleSheet.create({
   methodSub: {
     ...Typography.caption,
   },
+  bankRow: {
+    flexDirection: 'row',
+    gap: Spacing.sm,
+  },
+  bankChip: {
+    flex: 1,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+    alignItems: 'center',
+  },
+  bankChipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  bankChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  bankChipTextActive: {
+    color: Colors.primaryDark,
+    fontWeight: '700',
+  },
   invoiceCard: {
     backgroundColor: Colors.background,
     borderRadius: 18,
@@ -701,6 +911,21 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: Colors.primary,
   },
+  qrBox: {
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  qrImage: {
+    width: 190,
+    height: 190,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+  },
   codeBox: {
     backgroundColor: Colors.surface,
     borderRadius: 12,
@@ -713,6 +938,7 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     color: Colors.textSecondary,
+    textAlign: 'center',
   },
   invoiceStatus: {
     ...Typography.headingMedium,
@@ -722,23 +948,39 @@ const styles = StyleSheet.create({
     ...Typography.caption,
   },
   invoiceCode: {
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '800',
+    color: Colors.primary,
+    textAlign: 'center',
+  },
+  checkStatusBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 10,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primaryLight,
+    marginTop: 4,
+  },
+  checkStatusText: {
+    fontSize: 12.5,
+    fontWeight: '700',
     color: Colors.primary,
   },
   successWrap: {
     alignItems: 'center',
-    gap: Spacing.md,
     paddingTop: Spacing.md,
+    gap: Spacing.md,
   },
   successIconOuter: {
-    width: 68,
-    height: 68,
+    width: 72,
+    height: 72,
     borderRadius: Radius.pill,
     backgroundColor: Colors.success,
     alignItems: 'center',
     justifyContent: 'center',
-    ...Shadows.card,
+    ...Shadows.button,
   },
   successTitle: {
     ...Typography.headingLarge,
@@ -748,17 +990,17 @@ const styles = StyleSheet.create({
     ...Typography.body,
     color: Colors.textSecondary,
     textAlign: 'center',
+    maxWidth: 320,
   },
   timelineCard: {
     width: '100%',
-    backgroundColor: Colors.surface,
-    borderRadius: 16,
+    backgroundColor: Colors.background,
+    borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: Colors.border,
     padding: Spacing.lg,
     gap: Spacing.md,
     marginTop: Spacing.sm,
-    ...Shadows.soft,
   },
   timelineRow: {
     flexDirection: 'row',
@@ -777,7 +1019,7 @@ const styles = StyleSheet.create({
   },
   errorBox: {
     backgroundColor: Colors.errorSurface,
-    borderRadius: Radius.md,
+    borderRadius: 12,
     padding: Spacing.md,
   },
   errorText: {
@@ -785,7 +1027,7 @@ const styles = StyleSheet.create({
     color: Colors.error,
   },
   bottomBar: {
-    backgroundColor: Colors.surface,
+    backgroundColor: Colors.background,
     borderTopWidth: 1,
     borderTopColor: '#F1F5F9',
     paddingHorizontal: Spacing.lg,

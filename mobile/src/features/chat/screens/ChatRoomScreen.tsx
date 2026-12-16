@@ -51,7 +51,16 @@ export function ChatRoomScreen({ route, navigation }: Props) {
 
   useEffect(() => {
     void loadMessages();
-  }, [loadMessages]);
+    const timer = setInterval(() => {
+      chatApi
+        .fetchMessages(storeId, buyerId)
+        .then((res) => {
+          setMessages(res.messages);
+        })
+        .catch(() => {});
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [loadMessages, storeId, buyerId]);
 
   const handleSend = async () => {
     const trimmed = text.trim();

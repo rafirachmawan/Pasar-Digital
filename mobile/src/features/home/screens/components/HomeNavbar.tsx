@@ -4,10 +4,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Spacing } from '../../../../core/theme';
 
 interface HomeNavbarProps {
+  unreadCount?: number;
   onPressNotification: () => void;
 }
 
-export function HomeNavbar({ onPressNotification }: HomeNavbarProps) {
+export function HomeNavbar({
+  unreadCount = 0,
+  onPressNotification,
+}: HomeNavbarProps) {
   return (
     <View style={styles.navbar}>
       <View style={styles.brandRow}>
@@ -27,7 +31,13 @@ export function HomeNavbar({ onPressNotification }: HomeNavbarProps) {
           size={21}
           color={Colors.textPrimary}
         />
-        <View style={styles.badgeDot} />
+        {unreadCount > 0 ? (
+          <View style={styles.badgePill}>
+            <Text style={styles.badgeText}>
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </Text>
+          </View>
+        ) : null}
       </Pressable>
     </View>
   );
@@ -68,16 +78,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  badgeDot: {
+  badgePill: {
     position: 'absolute',
-    top: 8,
-    right: 9,
-    width: 8,
-    height: 8,
+    top: 3,
+    right: 3,
+    minWidth: 16,
+    height: 16,
     borderRadius: Radius.pill,
     backgroundColor: Colors.primary,
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
     borderWidth: 1.5,
     borderColor: Colors.surface,
+  },
+  badgeText: {
+    fontSize: 9,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   pressed: {
     opacity: 0.72,
