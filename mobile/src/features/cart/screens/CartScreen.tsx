@@ -43,13 +43,25 @@ export function CartScreen() {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.headerBar}>
-        <View>
-          <Text style={styles.headerTitle}>Keranjang Saya</Text>
-          <Text style={styles.headerSub}>
-            {items.length > 0
-              ? `${items.length} produk digital tersimpan`
-              : 'Belum ada produk di keranjang'}
-          </Text>
+        <View style={styles.headerLeft}>
+          <View style={styles.headerIconBadge}>
+            <Ionicons name="cart" size={19} color={Colors.primary} />
+          </View>
+          <View style={styles.headerTextWrap}>
+            <View style={styles.headerTitleRow}>
+              <Text style={styles.headerTitle}>Keranjang Saya</Text>
+              {items.length > 0 ? (
+                <View style={styles.countPill}>
+                  <Text style={styles.countPillText}>{items.length}</Text>
+                </View>
+              ) : null}
+            </View>
+            <Text style={styles.headerSub} numberOfLines={1}>
+              {items.length > 0
+                ? `${selectedIds.length} dari ${items.length} item dipilih untuk checkout`
+                : 'Simpan produk digital favoritmu di sini'}
+            </Text>
+          </View>
         </View>
         {items.length > 0 ? (
           <Pressable
@@ -178,7 +190,7 @@ export function CartScreen() {
         <View
           style={[
             styles.checkoutBarWrap,
-            { bottom: Math.max(insets.bottom, 10) + 78 },
+            { bottom: Math.max(insets.bottom, 10) + 84 },
           ]}
         >
           <View style={styles.checkoutFloatBar}>
@@ -189,20 +201,17 @@ export function CartScreen() {
             >
               <Ionicons
                 name={allSelected ? 'checkbox' : 'square-outline'}
-                size={20}
+                size={21}
                 color={allSelected ? Colors.primary : '#94A3B8'}
               />
               <Text style={styles.selectAllText}>Semua</Text>
             </Pressable>
 
             <View style={styles.totalCol}>
-              <View style={styles.feeRow}>
-                <Text style={styles.totalLabel}>Total</Text>
-                <View style={styles.freeBadge}>
-                  <Text style={styles.freeBadgeText}>Admin Rp0</Text>
-                </View>
-              </View>
-              <Text style={styles.totalValue}>
+              <Text style={styles.totalLabel}>
+                Total ({selectedItems.length} item)
+              </Text>
+              <Text style={styles.totalValue} numberOfLines={1}>
                 {formatRupiah(totalSelected)}
               </Text>
             </View>
@@ -247,34 +256,78 @@ export function CartScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: Colors.background,
+    backgroundColor: Colors.surface,
   },
   headerBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
-    paddingVertical: Spacing.md,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
+    borderBottomColor: '#EEF2F7',
     backgroundColor: Colors.background,
+    ...Shadows.soft,
+  },
+  headerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    flex: 1,
+  },
+  headerIconBadge: {
+    width: 40,
+    height: 40,
+    borderRadius: 13,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerTextWrap: {
+    flex: 1,
+  },
+  headerTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   headerTitle: {
     ...Typography.headingMedium,
-    fontSize: 19,
+    fontSize: 18,
+    letterSpacing: -0.3,
+  },
+  countPill: {
+    minWidth: 22,
+    height: 20,
+    paddingHorizontal: 6,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countPillText: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   headerSub: {
     ...Typography.caption,
+    color: Colors.textSecondary,
     marginTop: 2,
   },
   clearBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
     borderRadius: Radius.pill,
-    backgroundColor: Colors.errorSurface,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
   },
   clearText: {
     fontSize: 12,
@@ -389,60 +442,45 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 440,
     backgroundColor: Colors.background,
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: '#DBEAFE',
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 12,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: Spacing.sm,
+    gap: Spacing.md,
     ...Shadows.card,
   },
   selectAllBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 5,
-    paddingRight: 4,
+    gap: 6,
+    paddingVertical: 4,
   },
   selectAllText: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: '600',
-    color: Colors.textSecondary,
+    color: Colors.textPrimary,
   },
   totalCol: {
     flex: 1,
-    gap: 2,
-  },
-  feeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
+    alignItems: 'flex-end',
+    gap: 1,
   },
   totalLabel: {
     fontSize: 11,
     fontWeight: '600',
     color: Colors.textSecondary,
   },
-  freeBadge: {
-    backgroundColor: Colors.primaryLight,
-    paddingHorizontal: 6,
-    paddingVertical: 1,
-    borderRadius: Radius.pill,
-  },
-  freeBadgeText: {
-    fontSize: 10,
-    fontWeight: '700',
+  totalValue: {
+    fontSize: 16.5,
+    fontWeight: '800',
     color: Colors.primary,
   },
-  totalValue: {
-    fontSize: 17,
-    fontWeight: '800',
-    color: Colors.textPrimary,
-  },
   checkoutBtnWrap: {
-    minWidth: 144,
+    minWidth: 136,
   },
   pressed: {
     opacity: 0.72,

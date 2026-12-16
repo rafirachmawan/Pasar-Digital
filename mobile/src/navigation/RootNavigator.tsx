@@ -3,7 +3,7 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AppConfig } from '../core/config/appConfig';
-import { AppLoadingView } from '../core/components/StateViews';
+import { BrandSplashScreen } from '../core/components/BrandSplashScreen';
 import { Colors } from '../core/theme';
 import {
   AppVersionInfo,
@@ -19,6 +19,7 @@ import { WelcomeScreen } from '../features/auth/screens/WelcomeScreen';
 import { CartScreen } from '../features/cart/screens/CartScreen';
 import { ChatListScreen } from '../features/chat/screens/ChatListScreen';
 import { ChatRoomScreen } from '../features/chat/screens/ChatRoomScreen';
+import { CsChatScreen } from '../features/cs/screens/CsChatScreen';
 import { CheckoutScreen } from '../features/checkout/screens/CheckoutScreen';
 import { ProductItem } from '../features/home/api/homeTypes';
 import { HomeScreen } from '../features/home/screens/HomeScreen';
@@ -55,7 +56,19 @@ export type RootStackParamList = {
   Wishlist: undefined;
   Notifications: undefined;
   ChatList: undefined;
-  ChatRoom: { storeId: string; buyerId: string; title?: string };
+  ChatRoom: {
+    storeId: string;
+    buyerId: string;
+    title?: string;
+    product?: {
+      id: string;
+      title: string;
+      price: number;
+      file_format: string;
+      preview_url?: string | null;
+    };
+  };
+  CsChat: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -109,7 +122,7 @@ export function RootNavigator() {
   }, []);
 
   if (!isHydrated) {
-    return <AppLoadingView />;
+    return <BrandSplashScreen />;
   }
 
   if (!hasEnteredApp && !user) {
@@ -240,6 +253,11 @@ export function RootNavigator() {
             name="ChatList"
             component={ChatListScreen}
             options={{ title: 'Pesan / Chat' }}
+          />
+          <Stack.Screen
+            name="CsChat"
+            component={CsChatScreen}
+            options={{ title: 'CS Digimart' }}
           />
           <Stack.Screen
             name="ChatRoom"

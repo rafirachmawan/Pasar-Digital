@@ -26,4 +26,19 @@ export const authRepository = {
     );
     return res.rows[0];
   },
+
+  async updateAvatarAndSyncStore(userId, avatarUrl) {
+    const res = await query(
+      `UPDATE users
+       SET avatar_url = $1
+       WHERE id = $2
+       RETURNING id, google_id, email, name, avatar_url, role`,
+      [avatarUrl, userId]
+    );
+    await query('UPDATE stores SET logo_url = $1 WHERE user_id = $2', [
+      avatarUrl,
+      userId,
+    ]);
+    return res.rows[0] || null;
+  },
 };

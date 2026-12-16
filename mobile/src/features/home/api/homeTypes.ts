@@ -34,4 +34,9 @@ export interface HomeFeed {
   banners: PriorityBanner[];
   categories: CategoryItem[];
   products: ProductItem[];
+  pagination?: {
+    limit: number;
+    offset: number;
+    has_more: boolean;
+  };
 }

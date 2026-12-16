@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, Plus, Search, Store, X } from 'lucide-react';
+import {
+  Copy,
+  KeyRound,
+  Landmark,
+  Mail,
+  Plus,
+  Search,
+  Store,
+  User,
+  Wallet,
+  X,
+} from 'lucide-react';
 import { AdminStoreItem, storesApi } from './storesApi';
 
 function formatRupiah(amount: number) {
@@ -24,6 +35,13 @@ export function StoresPage() {
   const [newPassword, setNewPassword] = useState('digimart123');
   const [isResettingPw, setIsResettingPw] = useState(false);
   const [pwNotice, setPwNotice] = useState<string | null>(null);
+  const [copiedEmail, setCopiedEmail] = useState(false);
+
+  const handleCopyEmail = (email: string) => {
+    navigator.clipboard?.writeText(email).catch(() => {});
+    setCopiedEmail(true);
+    setTimeout(() => setCopiedEmail(false), 1800);
+  };
 
   const loadStores = async () => {
     setIsLoading(true);
@@ -213,13 +231,21 @@ export function StoresPage() {
           {/* Detail Toko & List Produk */}
           {selectedStore ? (
             <div className="card">
-              <div className="card-header-row">
+              <div className="card-header-row" style={{ marginBottom: 16 }}>
                 <div>
-                  <h2 className="card-title">{selectedStore.name}</h2>
-                  <p className="card-sub">
-                    Pemilik: {selectedStore.owner_name} ({selectedStore.owner_email}) • Rekening:{' '}
-                    {selectedStore.bank_info?.bank_name || '-'}{' '}
-                    {selectedStore.bank_info?.account_number || ''}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <h2 className="card-title">{selectedStore.name}</h2>
+                    <span className="badge badge-neutral">
+                      {selectedStore.total_products} Produk
+                    </span>
+                    {selectedStore.active_promos > 0 ? (
+                      <span className="badge badge-success">
+                        {selectedStore.active_promos} Promo Aktif
+                      </span>
+                    ) : null}
+                  </div>
+                  <p className="card-sub" style={{ marginTop: 4 }}>
+                    {selectedStore.description || 'Belum ada deskripsi toko.'}
                   </p>
                 </div>
                 <button
@@ -232,11 +258,159 @@ export function StoresPage() {
                 </button>
               </div>
 
+              {/* Grid Informasi Akun, Saldo & Rekening per Toko */}
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+                  gap: 12,
+                  marginBottom: 14,
+                }}
+              >
+                <div
+                  style={{
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: 'var(--muted)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    <User size={13} /> Username / Pemilik
+                  </div>
+                  <div style={{ fontWeight: 700, fontSize: 14, marginTop: 4 }}>
+                    {selectedStore.owner_name}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                    Slug: @{selectedStore.slug}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: 'var(--muted)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <Mail size={13} /> Email Login
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyEmail(selectedStore.owner_email)}
+                      style={{
+                        border: 'none',
+                        background: 'transparent',
+                        color: 'var(--primary)',
+                        fontSize: 11,
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 4,
+                        padding: 0,
+                      }}
+                    >
+                      <Copy size={11} />
+                      {copiedEmail ? 'Tersalin' : 'Salin'}
+                    </button>
+                  </div>
+                  <div
+                    style={{
+                      fontWeight: 700,
+                      fontSize: 13,
+                      marginTop: 4,
+                      wordBreak: 'break-all',
+                    }}
+                  >
+                    {selectedStore.owner_email}
+                  </div>
+                  <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>
+                    Dipakai login di aplikasi mobile
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    background: '#F8FAFC',
+                    border: '1px solid #E2E8F0',
+                    borderRadius: 12,
+                    padding: '12px 14px',
+                  }}
+                >
+                  <div
+                    style={{
+                      fontSize: 11,
+                      fontWeight: 700,
+                      color: 'var(--muted)',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    <Wallet size={13} /> Saldo & Rekening
+                  </div>
+                  <div
+                    style={{
+                      fontWeight: 800,
+                      fontSize: 15,
+                      color: 'var(--primary)',
+                      marginTop: 4,
+                    }}
+                  >
+                    {formatRupiah(selectedStore.balance)}
+                  </div>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: 'var(--muted)',
+                      marginTop: 2,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <Landmark size={12} />
+                    {selectedStore.bank_info?.bank_name
+                      ? `${selectedStore.bank_info.bank_name} • ${selectedStore.bank_info.account_number || '-'} (${selectedStore.bank_info.account_holder || '-'})`
+                      : 'Rekening belum diatur'}
+                  </div>
+                </div>
+              </div>
+
               {/* Akses Login Mobile & Atur Password Toko */}
               <form
                 className="inline-product-form"
                 onSubmit={handleResetPassword}
-                style={{ marginBottom: 14 }}
+                style={{
+                  marginBottom: 16,
+                  background: '#EFF6FF',
+                  borderColor: '#BFDBFE',
+                }}
               >
                 <div
                   style={{
@@ -248,13 +422,12 @@ export function StoresPage() {
                   }}
                 >
                   <div style={{ fontSize: 13 }}>
-                    <div style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <div style={{ fontWeight: 700, display: 'flex', alignItems: 'center', gap: 6, color: '#1E3A8A' }}>
                       <KeyRound size={14} />
-                      Akses Login Mobile Toko
+                      Atur Password Login Toko
                     </div>
-                    <div style={{ color: 'var(--muted)', marginTop: 2 }}>
-                      Email: <strong>{selectedStore.owner_email}</strong> • Password default awal:{' '}
-                      <code>digimart123</code>
+                    <div style={{ color: '#475569', marginTop: 3 }}>
+                      Password bawaan: <code>digimart123</code> • Ubah jika ingin mereset akses login penjual.
                     </div>
                   </div>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -264,15 +437,15 @@ export function StoresPage() {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Password baru (min 6)"
-                      style={{ width: 175 }}
+                      style={{ width: 185, background: '#FFFFFF' }}
                       required
                     />
                     <button
                       type="submit"
-                      className="btn btn-outline"
+                      className="btn btn-primary"
                       disabled={isResettingPw}
                     >
-                      {isResettingPw ? 'Menyimpan...' : 'Set Password'}
+                      {isResettingPw ? 'Menyimpan...' : 'Simpan Password'}
                     </button>
                   </div>
                 </div>

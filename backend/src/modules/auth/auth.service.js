@@ -1,5 +1,6 @@
 import { signJwt } from '../../core/auth_middleware.js';
 import { hashPassword, verifyPassword } from '../../core/password.js';
+import { getSignedDownloadUrl, uploadObject } from '../../core/storage.js';
 import { authRepository } from './auth.repository.js';
 
 export class ServiceError extends Error {
@@ -129,5 +130,24 @@ export const authService = {
       has_store: Boolean(storeId),
       store_id: storeId,
     };
+  },
+
+  async updateAvatar(userId, avatarBase64) {
+    const cleanB64 = String(avatarBase64 || '')
+      .replace(/^data:image\/\w+;base64,/, '')
+      .trim();
+    if (!cleanB64) {
+      throw new ServiceError(400, 'Foto profil wajib dipilih', 'VALIDATION_ERROR');
+    }
+
+    const key = `avatars/${userId}_${Date.now()}.jpg`;
+    await uploadObject(key, Buffer.from(cleanB64, 'base64'), 'image/jpeg');
+    const avatarUrl = await getSignedDownloadUrl(key, 604800);
+
+    const updated = await authRepository.updateAvatarAndSyncStore(userId, avatarUrl);
+    if (!updated) {
+      throw new ServiceError(404, 'Akun tidak ditemukan', 'USER_NOT_FOUND');
+    }
+    return this.getProfile(updated);
   },
 };

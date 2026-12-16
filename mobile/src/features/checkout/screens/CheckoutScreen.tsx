@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   Image,
   Linking,
+  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -60,6 +60,11 @@ export function CheckoutScreen({ route, navigation }: Props) {
   const [isLoading, setIsLoading] = useState(false);
   const [isCheckingStatus, setIsCheckingStatus] = useState(false);
   const [isFetchingOrder, setIsFetchingOrder] = useState(Boolean(orderId));
+  const [statusModal, setStatusModal] = useState<{
+    type: 'pending' | 'error';
+    title: string;
+    message: string;
+  } | null>(null);
 
   useEffect(() => {
     if (!orderId) return;
@@ -149,16 +154,20 @@ export function CheckoutScreen({ route, navigation }: Props) {
             'Tagihan ini telah kedaluwarsa atau dibatalkan. Silakan buat checkout baru.'
           );
           if (!silent) {
-            Alert.alert(
-              'Tagihan Tidak Aktif',
-              'Pembayaran telah kedaluwarsa atau dibatalkan oleh Midtrans.'
-            );
+            setStatusModal({
+              type: 'error',
+              title: 'Tagihan Tidak Aktif',
+              message:
+                'Pembayaran telah kedaluwarsa atau dibatalkan oleh Midtrans. Silakan buat checkout baru.',
+            });
           }
         } else if (!silent) {
-          Alert.alert(
-            'Menunggu Pembayaran',
-            'Pembayaran belum masuk di Midtrans. Selesaikan pembayaran terlebih dahulu.'
-          );
+          setStatusModal({
+            type: 'pending',
+            title: 'Menunggu Pembayaran',
+            message:
+              'Pembayaran belum masuk di Midtrans. Selesaikan pembayaran pada halaman Midtrans terlebih dahulu.',
+          });
         }
       } catch (err) {
         if (!silent) {
@@ -586,10 +595,12 @@ export function CheckoutScreen({ route, navigation }: Props) {
                       onPress={() => {
                         if (primaryOrder.payment_url) {
                           Linking.openURL(primaryOrder.payment_url).catch(() => {
-                            Alert.alert(
-                              'Gagal Membuka Link',
-                              'Salin atau buka URL pembayaran dari browser Anda.'
-                            );
+                            setStatusModal({
+                              type: 'error',
+                              title: 'Gagal Membuka Link',
+                              message:
+                                'Salin atau buka URL pembayaran Midtrans dari browser Anda.',
+                            });
                           });
                         }
                       }}
@@ -656,6 +667,63 @@ export function CheckoutScreen({ route, navigation }: Props) {
           )}
         </View>
       </View>
+
+      <Modal
+        visible={Boolean(statusModal)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setStatusModal(null)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setStatusModal(null)}
+        >
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <View
+              style={[
+                styles.modalIconWrap,
+                statusModal?.type === 'pending'
+                  ? styles.modalIconPending
+                  : styles.modalIconError,
+              ]}
+            >
+              <Ionicons
+                name={
+                  statusModal?.type === 'pending' ? 'time' : 'alert-circle'
+                }
+                size={32}
+                color={
+                  statusModal?.type === 'pending' ? Colors.warning : Colors.error
+                }
+              />
+            </View>
+            <Text style={styles.modalTitle}>{statusModal?.title}</Text>
+            <Text style={styles.modalMessage}>{statusModal?.message}</Text>
+
+            {primaryOrder ? (
+              <View style={styles.modalInfoBox}>
+                <View style={styles.modalInfoRow}>
+                  <Text style={styles.modalInfoLabel}>Total Tagihan</Text>
+                  <Text style={styles.modalInfoValue}>
+                    {formatRupiah(totalAmount)}
+                  </Text>
+                </View>
+                <View style={styles.modalInfoRow}>
+                  <Text style={styles.modalInfoLabel}>Ref Midtrans</Text>
+                  <Text style={styles.modalInfoRef} numberOfLines={1}>
+                    {checkoutGroupId || primaryOrder.id}
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+
+            <View style={styles.modalBtnWrap}>
+              <AppButton label="Mengerti" onPress={() => setStatusModal(null)} />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -1066,5 +1134,80 @@ const styles = StyleSheet.create({
     borderTopColor: '#F1F5F9',
     paddingHorizontal: Spacing.lg,
     paddingVertical: Spacing.md,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: Colors.surface,
+    borderRadius: 24,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    ...Shadows.card,
+  },
+  modalIconWrap: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+  },
+  modalIconPending: {
+    backgroundColor: Colors.warningSurface,
+  },
+  modalIconError: {
+    backgroundColor: Colors.errorSurface,
+  },
+  modalTitle: {
+    ...Typography.headingMedium,
+    textAlign: 'center',
+    marginBottom: Spacing.xs,
+  },
+  modalMessage: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  modalInfoBox: {
+    width: '100%',
+    marginTop: Spacing.lg,
+    backgroundColor: Colors.background,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    gap: Spacing.xs,
+  },
+  modalInfoRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  modalInfoLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  modalInfoValue: {
+    ...Typography.captionBold,
+    color: Colors.primary,
+  },
+  modalInfoRef: {
+    ...Typography.caption,
+    color: Colors.textPrimary,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  modalBtnWrap: {
+    width: '100%',
+    marginTop: Spacing.lg,
   },
 });

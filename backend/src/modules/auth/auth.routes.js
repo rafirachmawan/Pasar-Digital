@@ -44,4 +44,15 @@ export function registerAuthRoutes(router) {
     const profile = await authService.getProfile(user);
     sendSuccess(res, 200, 'Profil pengguna berhasil diambil', profile);
   });
+
+  router.post('/api/auth/avatar', async ({ req, body, res }) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    try {
+      const profile = await authService.updateAvatar(user.id, body?.avatar_base64);
+      sendSuccess(res, 200, 'Foto profil & logo toko berhasil diperbarui', profile);
+    } catch (err) {
+      handleServiceError(res, err);
+    }
+  });
 }

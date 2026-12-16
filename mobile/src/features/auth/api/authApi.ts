@@ -15,4 +15,7 @@ export const authApi = {
     apiPost<AuthSession>('/auth/google', payload),
 
   fetchProfile: () => apiGet<AuthUser>('/auth/me'),
+
+  updateAvatar: (avatar_base64: string) =>
+    apiPost<AuthUser>('/auth/avatar', { avatar_base64 }),
 };

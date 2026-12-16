@@ -20,7 +20,15 @@ export const homeRepository = {
     return res.rows;
   },
 
-  async searchProducts({ search, category, sort = 'newest' }) {
+  async searchProducts({
+    search,
+    category,
+    sort = 'popular',
+    limit = 12,
+    offset = 0,
+  }) {
+    const safeLimit = Math.min(Math.max(Number(limit) || 12, 1), 50);
+    const safeOffset = Math.max(Number(offset) || 0, 0);
     const conditions = ['p.is_active = TRUE'];
     const params = [];
 
@@ -37,12 +45,20 @@ export const homeRepository = {
       );
     }
 
-    let orderBy = 'p.created_at DESC';
-    if (sort === 'price_asc') {
+    let orderBy =
+      "(SELECT COUNT(*) FROM orders o WHERE o.product_id = p.id AND o.status = 'PAID') DESC, p.created_at DESC";
+    if (sort === 'newest') {
+      orderBy = 'p.created_at DESC';
+    } else if (sort === 'price_asc') {
       orderBy = 'p.price ASC, p.created_at DESC';
     } else if (sort === 'price_desc') {
       orderBy = 'p.price DESC, p.created_at DESC';
     }
+
+    params.push(safeLimit + 1);
+    const limitIdx = params.length;
+    params.push(safeOffset);
+    const offsetIdx = params.length;
 
     const res = await query(
       `SELECT p.id, p.store_id, s.name AS store_name, s.logo_url AS store_logo,
@@ -54,9 +70,16 @@ export const homeRepository = {
        FROM products p
        JOIN stores s ON s.id = p.store_id
        WHERE ${conditions.join(' AND ')}
-       ORDER BY ${orderBy}`,
+       ORDER BY ${orderBy}
+       LIMIT $${limitIdx} OFFSET $${offsetIdx}`,
       params
     );
-    return res.rows;
+    const hasMore = res.rows.length > safeLimit;
+    return {
+      items: res.rows.slice(0, safeLimit),
+      has_more: hasMore,
+      limit: safeLimit,
+      offset: safeOffset,
+    };
   },
 };

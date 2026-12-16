@@ -1,13 +1,15 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-  Alert,
   FlatList,
+  Modal,
+  Pressable,
   RefreshControl,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { AppTextField } from '../../../core/components/AppTextField';
 import {
@@ -24,6 +26,19 @@ import {
 } from '../../../core/utils/formatters';
 import { WalletSummary, walletApi } from '../api/walletApi';
 
+function formatTxStatus(status: string) {
+  if (status === 'PENDING_WITHDRAW') {
+    return { label: 'Menunggu Verifikasi', bg: Colors.warningSurface, color: Colors.warning };
+  }
+  if (status === 'COMPLETED') {
+    return { label: 'Selesai', bg: Colors.successSurface, color: Colors.success };
+  }
+  if (status === 'REJECTED') {
+    return { label: 'Ditolak', bg: Colors.errorSurface, color: Colors.error };
+  }
+  return { label: status, bg: Colors.primaryLight, color: Colors.primary };
+}
+
 export function WalletScreen() {
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [amountInput, setAmountInput] = useState('');
@@ -31,6 +46,12 @@ export function WalletScreen() {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isWithdrawing, setIsWithdrawing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [dialog, setDialog] = useState<{
+    type: 'success' | 'error';
+    title: string;
+    message: string;
+    amount?: number;
+  } | null>(null);
 
   const loadWallet = useCallback(async (refresh = false) => {
     if (refresh) setIsRefreshing(true);
@@ -54,7 +75,11 @@ export function WalletScreen() {
   const handleWithdraw = async () => {
     const amount = parseRupiahInput(amountInput);
     if (amount < 50000) {
-      Alert.alert('Nominal Tidak Valid', 'Minimal penarikan adalah Rp50.000.');
+      setDialog({
+        type: 'error',
+        title: 'Nominal Tidak Valid',
+        message: 'Minimal penarikan saldo toko adalah Rp50.000.',
+      });
       return;
     }
 
@@ -63,15 +88,19 @@ export function WalletScreen() {
       await walletApi.requestWithdraw(amount);
       setAmountInput('');
       await loadWallet(true);
-      Alert.alert(
-        'Permintaan Terkirim',
-        'Permintaan tarik dana berstatus PENDING_WITHDRAW dan siap diproses Admin.'
-      );
+      setDialog({
+        type: 'success',
+        title: 'Permintaan Terkirim',
+        message:
+          'Permintaan tarik dana Anda sedang menunggu verifikasi Super Admin dan akan ditransfer ke rekening terdaftar.',
+        amount,
+      });
     } catch (err) {
-      Alert.alert(
-        'Penarikan Gagal',
-        err instanceof Error ? err.message : 'Terjadi kesalahan'
-      );
+      setDialog({
+        type: 'error',
+        title: 'Penarikan Gagal',
+        message: err instanceof Error ? err.message : 'Terjadi kesalahan',
+      });
     } finally {
       setIsWithdrawing(false);
     }
@@ -131,6 +160,36 @@ export function WalletScreen() {
                 keyboardType="numeric"
                 leftIcon="cash-outline"
               />
+              <View style={styles.quickAmountRow}>
+                {[50000, 100000, 250000].map((preset) => (
+                  <Pressable
+                    key={preset}
+                    onPress={() => setAmountInput(formatRupiah(preset))}
+                    style={styles.quickAmountChip}
+                  >
+                    <Text style={styles.quickAmountText}>
+                      {formatRupiah(preset)}
+                    </Text>
+                  </Pressable>
+                ))}
+                {(wallet?.balance ?? 0) >= 50000 ? (
+                  <Pressable
+                    onPress={() =>
+                      setAmountInput(formatRupiah(wallet?.balance ?? 0))
+                    }
+                    style={[styles.quickAmountChip, styles.quickAmountAll]}
+                  >
+                    <Text
+                      style={[
+                        styles.quickAmountText,
+                        { color: Colors.primaryDark },
+                      ]}
+                    >
+                      Semua
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </View>
               <AppButton
                 label="Ajukan Tarik Dana"
                 iconName="send-outline"
@@ -151,20 +210,54 @@ export function WalletScreen() {
         }
         renderItem={({ item }) => {
           const isCredit = item.type === 'CREDIT';
+          const statusMeta = formatTxStatus(item.status);
           return (
             <View style={styles.txCard}>
+              <View
+                style={[
+                  styles.txIconWrap,
+                  {
+                    backgroundColor: isCredit
+                      ? Colors.successSurface
+                      : Colors.warningSurface,
+                  },
+                ]}
+              >
+                <Ionicons
+                  name={isCredit ? 'arrow-down-outline' : 'arrow-up-outline'}
+                  size={18}
+                  color={isCredit ? Colors.success : Colors.warning}
+                />
+              </View>
               <View style={styles.txLeft}>
                 <Text style={styles.txDesc} numberOfLines={2}>
                   {item.description}
                 </Text>
-                <Text style={styles.txMeta}>
-                  {formatShortDate(item.created_at)} • {item.status}
-                </Text>
+                <View style={styles.txMetaRow}>
+                  <Text style={styles.txMeta}>
+                    {formatShortDate(item.created_at)}
+                  </Text>
+                  <View
+                    style={[
+                      styles.txStatusPill,
+                      { backgroundColor: statusMeta.bg },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.txStatusText,
+                        { color: statusMeta.color },
+                      ]}
+                    >
+                      {statusMeta.label}
+                    </Text>
+                  </View>
+                </View>
               </View>
               <Text
                 style={[
                   styles.txAmount,
-                  { color: isCredit ? Colors.success : Colors.warning },
+                  { color: isCredit ? Colors.success : Colors.textPrimary },
                 ]}
               >
                 {isCredit ? '+' : '-'}
@@ -174,6 +267,86 @@ export function WalletScreen() {
           );
         }}
       />
+
+      <Modal
+        visible={Boolean(dialog)}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => setDialog(null)}
+      >
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setDialog(null)}
+        >
+          <Pressable style={styles.modalCard} onPress={() => {}}>
+            <View
+              style={[
+                styles.modalIconWrap,
+                dialog?.type === 'success'
+                  ? styles.modalIconSuccess
+                  : styles.modalIconError,
+              ]}
+            >
+              <Ionicons
+                name={
+                  dialog?.type === 'success'
+                    ? 'checkmark-circle'
+                    : 'alert-circle'
+                }
+                size={34}
+                color={
+                  dialog?.type === 'success' ? Colors.success : Colors.error
+                }
+              />
+            </View>
+
+            <Text style={styles.modalTitle}>{dialog?.title}</Text>
+            <Text style={styles.modalMessage}>{dialog?.message}</Text>
+
+            {dialog?.type === 'success' && dialog.amount ? (
+              <View style={styles.modalSummaryBox}>
+                <View style={styles.modalAmountBanner}>
+                  <Text style={styles.modalAmountLabel}>Nominal Penarikan</Text>
+                  <Text style={styles.modalAmountValue}>
+                    {formatRupiah(dialog.amount)}
+                  </Text>
+                </View>
+                <View style={styles.modalDivider} />
+                {bank ? (
+                  <>
+                    <View style={styles.modalSummaryRow}>
+                      <Text style={styles.modalSummaryLabel}>Bank Tujuan</Text>
+                      <Text style={styles.modalSummaryValue} numberOfLines={1}>
+                        {bank.bank_name} • {bank.account_number}
+                      </Text>
+                    </View>
+                    <View style={styles.modalSummaryRow}>
+                      <Text style={styles.modalSummaryLabel}>Atas Nama</Text>
+                      <Text style={styles.modalSummaryValue} numberOfLines={1}>
+                        {bank.account_holder}
+                      </Text>
+                    </View>
+                  </>
+                ) : null}
+                <View style={styles.modalSummaryRow}>
+                  <Text style={styles.modalSummaryLabel}>Status</Text>
+                  <View style={styles.statusBadge}>
+                    <Text style={styles.statusBadgeText}>Menunggu Verifikasi</Text>
+                  </View>
+                </View>
+              </View>
+            ) : null}
+
+            <View style={styles.modalBtnWrap}>
+              <AppButton
+                label={dialog?.type === 'success' ? 'Selesai' : 'Mengerti'}
+                onPress={() => setDialog(null)}
+              />
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -235,22 +408,168 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
+    borderColor: '#E2E8F0',
     padding: Spacing.md,
     ...Shadows.soft,
   },
+  quickAmountRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  quickAmountChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    backgroundColor: Colors.background,
+  },
+  quickAmountAll: {
+    borderColor: '#BFDBFE',
+    backgroundColor: Colors.primaryLight,
+  },
+  quickAmountText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  txIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   txLeft: {
     flex: 1,
-    gap: 2,
+    gap: 4,
   },
   txDesc: {
     ...Typography.bodyMedium,
+    fontSize: 13,
+  },
+  txMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
   },
   txMeta: {
     ...Typography.caption,
   },
+  txStatusPill: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radius.pill,
+  },
+  txStatusText: {
+    fontSize: 10,
+    fontWeight: '700',
+  },
   txAmount: {
     ...Typography.bodyMedium,
     fontWeight: '700',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: Spacing.xl,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: Colors.surface,
+    borderRadius: 24,
+    padding: Spacing.xl,
+    alignItems: 'center',
+    ...Shadows.card,
+  },
+  modalIconWrap: {
+    width: 64,
+    height: 64,
+    borderRadius: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.md,
+  },
+  modalIconSuccess: {
+    backgroundColor: Colors.successSurface,
+  },
+  modalIconError: {
+    backgroundColor: Colors.errorSurface,
+  },
+  modalTitle: {
+    ...Typography.headingMedium,
+    textAlign: 'center',
+    marginBottom: Spacing.xs,
+  },
+  modalMessage: {
+    ...Typography.body,
+    color: Colors.textSecondary,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
+  modalSummaryBox: {
+    width: '100%',
+    marginTop: Spacing.lg,
+    backgroundColor: Colors.background,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  modalAmountBanner: {
+    alignItems: 'center',
+    paddingVertical: 4,
+    gap: 2,
+  },
+  modalAmountLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  modalAmountValue: {
+    fontSize: 24,
+    fontWeight: '800',
+    color: Colors.primary,
+  },
+  modalDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: 2,
+  },
+  modalSummaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.sm,
+  },
+  modalSummaryLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  modalSummaryValue: {
+    ...Typography.captionBold,
+    color: Colors.textPrimary,
+    flexShrink: 1,
+    textAlign: 'right',
+  },
+  statusBadge: {
+    backgroundColor: Colors.warningSurface,
+    paddingHorizontal: Spacing.sm,
+    paddingVertical: 2,
+    borderRadius: Radius.pill,
+  },
+  statusBadgeText: {
+    ...Typography.captionBold,
+    fontSize: 11,
+    color: Colors.warning,
+  },
+  modalBtnWrap: {
+    width: '100%',
+    marginTop: Spacing.lg,
   },
 });

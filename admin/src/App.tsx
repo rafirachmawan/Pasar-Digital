@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   FolderTree,
+  Headphones,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -16,6 +17,7 @@ import { getAdminToken, setAdminToken } from './core/network/apiClient';
 import { AdminLoginPage } from './features/auth/AdminLoginPage';
 import { AppVersionPage } from './features/app_version/AppVersionPage';
 import { CategoriesPage } from './features/categories/CategoriesPage';
+import { CsChatPage } from './features/cs_chat/CsChatPage';
 import { DisputesPage } from './features/disputes/DisputesPage';
 import { ModerationPage } from './features/moderation/ModerationPage';
 import { OverviewPage } from './features/overview/OverviewPage';
@@ -30,6 +32,7 @@ type AdminTab =
   | 'transactions'
   | 'withdraws'
   | 'disputes'
+  | 'cs_chat'
   | 'moderation'
   | 'categories'
   | 'priority'
@@ -49,6 +52,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'transactions', label: 'Transaksi Midtrans', icon: ReceiptText },
       { id: 'withdraws', label: 'Approval Withdraw', icon: Wallet },
       { id: 'disputes', label: 'Komplain & Refund', icon: AlertTriangle },
+      { id: 'cs_chat', label: 'Chat CS', icon: Headphones },
     ],
   },
   {
@@ -88,6 +92,8 @@ export function App() {
         return <WithdrawsPage />;
       case 'disputes':
         return <DisputesPage />;
+      case 'cs_chat':
+        return <CsChatPage />;
       case 'moderation':
         return <ModerationPage />;
       case 'categories':

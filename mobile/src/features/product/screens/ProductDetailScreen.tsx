@@ -244,11 +244,21 @@ export function ProductDetailScreen({ route, navigation }: Props) {
             style={({ pressed }) => [styles.storeCard, pressed && styles.pressed]}
           >
             <View style={styles.storeIcon}>
-              <Ionicons
-                name="storefront-outline"
-                size={20}
-                color={Colors.primary}
-              />
+              {product.store?.logo_url || product.store_logo ? (
+                <Image
+                  source={{
+                    uri: (product.store?.logo_url || product.store_logo) as string,
+                  }}
+                  style={styles.storeLogoImg}
+                  resizeMode="cover"
+                />
+              ) : (
+                <Ionicons
+                  name="storefront-outline"
+                  size={20}
+                  color={Colors.primary}
+                />
+              )}
             </View>
             <View style={styles.storeInfo}>
               <Text style={styles.storeName}>
@@ -412,6 +422,13 @@ export function ProductDetailScreen({ route, navigation }: Props) {
                   storeId: product.store_id,
                   buyerId: user.id,
                   title: product.store?.name ?? product.store_name,
+                  product: {
+                    id: product.id,
+                    title: product.title,
+                    price: product.price,
+                    file_format: product.file_format,
+                    preview_url: product.preview_urls?.[0] || null,
+                  },
                 });
               }}
               style={styles.bottomIconBtn}
@@ -660,6 +677,11 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.primaryLight,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  storeLogoImg: {
+    width: '100%',
+    height: '100%',
   },
   storeInfo: {
     flex: 1,

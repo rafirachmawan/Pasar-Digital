@@ -31,6 +31,7 @@ interface AuthState {
     idToken?: string
   ) => Promise<boolean>;
   refreshProfile: () => Promise<void>;
+  updateAvatar: (avatarBase64: string) => Promise<AuthUser>;
   logout: () => void;
   clearError: () => void;
 }
@@ -150,6 +151,12 @@ export const useAuthStore = create<AuthState>((set) => ({
     } catch {
       // Abaikan jika sesi belum aktif
     }
+  },
+
+  updateAvatar: async (avatarBase64: string) => {
+    const updated = await authApi.updateAvatar(avatarBase64);
+    set({ user: updated });
+    return updated;
   },
 
   logout: () => {

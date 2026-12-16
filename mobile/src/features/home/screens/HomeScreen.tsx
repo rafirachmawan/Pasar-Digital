@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   FlatList,
   Image,
@@ -65,7 +66,7 @@ export function HomeScreen() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("all");
-  const [sortOption, setSortOption] = useState<HomeSortOption>("newest");
+  const [sortOption, setSortOption] = useState<HomeSortOption>("popular");
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
   const [activeBannerIdx, setActiveBannerIdx] = useState(0);
@@ -73,7 +74,10 @@ export function HomeScreen() {
   const searchInputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const PAGE_SIZE = 10;
 
   const numColumns = width >= 1024 ? 4 : width >= 640 ? 3 : 2;
   const contentWidth = Math.min(width, 960);
@@ -101,8 +105,11 @@ export function HomeScreen() {
           q: debouncedSearch || undefined,
           category: selectedCategory,
           sort: sortOption,
+          limit: PAGE_SIZE,
+          offset: 0,
         });
         setFeed(data);
+        setHasMore(Boolean(data.pagination?.has_more));
       } catch (err) {
         setError(err instanceof Error ? err.message : "Gagal memuat beranda");
       } finally {
@@ -112,6 +119,43 @@ export function HomeScreen() {
     },
     [debouncedSearch, selectedCategory, sortOption],
   );
+
+  const handleLoadMore = useCallback(async () => {
+    if (isLoading || isRefreshing || isLoadingMore || !hasMore || !feed) return;
+    setIsLoadingMore(true);
+    try {
+      const next = await homeApi.fetchHome({
+        q: debouncedSearch || undefined,
+        category: selectedCategory,
+        sort: sortOption,
+        limit: PAGE_SIZE,
+        offset: feed.products.length,
+      });
+      setFeed((prev) => {
+        if (!prev) return next;
+        const existingIds = new Set(prev.products.map((p) => p.id));
+        const merged = [
+          ...prev.products,
+          ...next.products.filter((p) => !existingIds.has(p.id)),
+        ];
+        return { ...prev, products: merged };
+      });
+      setHasMore(Boolean(next.pagination?.has_more));
+    } catch {
+      // Abaikan error load more sementara
+    } finally {
+      setIsLoadingMore(false);
+    }
+  }, [
+    isLoading,
+    isRefreshing,
+    isLoadingMore,
+    hasMore,
+    feed,
+    debouncedSearch,
+    selectedCategory,
+    sortOption,
+  ]);
 
   useEffect(() => {
     loadHome(false, false);
@@ -194,6 +238,30 @@ export function HomeScreen() {
           styles.listContent,
           { paddingBottom: 112 + insets.bottom },
         ]}
+        onEndReached={() => void handleLoadMore()}
+        onEndReachedThreshold={0.4}
+        initialNumToRender={6}
+        maxToRenderPerBatch={6}
+        windowSize={7}
+        removeClippedSubviews
+        ListFooterComponent={
+          products.length > 0 ? (
+            <View style={styles.footerLoader}>
+              {isLoadingMore ? (
+                <View style={styles.footerLoadingRow}>
+                  <ActivityIndicator size="small" color={Colors.primary} />
+                  <Text style={styles.footerLoaderText}>
+                    Memuat produk lainnya...
+                  </Text>
+                </View>
+              ) : !hasMore ? (
+                <Text style={styles.footerEndText}>
+                  Semua produk telah ditampilkan
+                </Text>
+              ) : null}
+            </View>
+          ) : undefined
+        }
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -256,12 +324,12 @@ export function HomeScreen() {
                     name="options-outline"
                     size={18}
                     color={
-                      sortOption !== "newest" || selectedCategory !== "all"
+                      sortOption !== "popular" || selectedCategory !== "all"
                         ? Colors.primary
                         : Colors.textPrimary
                     }
                   />
-                  {sortOption !== "newest" || selectedCategory !== "all" ? (
+                  {sortOption !== "popular" || selectedCategory !== "all" ? (
                     <View style={styles.filterActiveDot} />
                   ) : null}
                 </Pressable>
@@ -461,6 +529,7 @@ export function HomeScreen() {
 
             {(
               [
+                { id: "popular", label: "Terlaris (Paling Banyak Terjual)", icon: "flame-outline" },
                 { id: "newest", label: "Terbaru", icon: "time-outline" },
                 {
                   id: "price_asc",
@@ -510,7 +579,7 @@ export function HomeScreen() {
                 setSearch("");
                 setDebouncedSearch("");
                 setSelectedCategory("all");
-                setSortOption("newest");
+                setSortOption("popular");
                 setShowFilterModal(false);
               }}
               style={styles.resetFilterBtn}
@@ -733,6 +802,25 @@ const styles = StyleSheet.create({
     height: 7,
     borderRadius: Radius.pill,
     backgroundColor: Colors.primary,
+  },
+  footerLoader: {
+    paddingVertical: Spacing.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  footerLoadingRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: Spacing.xs,
+  },
+  footerLoaderText: {
+    ...Typography.caption,
+    color: Colors.primary,
+  },
+  footerEndText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+    fontSize: 11.5,
   },
   modalOverlay: {
     flex: 1,

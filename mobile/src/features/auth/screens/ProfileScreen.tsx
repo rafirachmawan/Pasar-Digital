@@ -1,11 +1,21 @@
-import React from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
+import { pickSquareAvatarBase64 } from '../../../core/utils/avatarPicker';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
 import { useCartStore } from '../../cart/hooks/useCartStore';
 import { useWishlistStore } from '../../wishlist/hooks/useWishlistStore';
@@ -15,9 +25,26 @@ export function ProfileScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const insets = useSafeAreaInsets();
-  const { user, logout } = useAuthStore();
+  const { user, updateAvatar, logout } = useAuthStore();
+  const [isUpdatingAvatar, setIsUpdatingAvatar] = useState(false);
   const cartCount = useCartStore((s) => s.items.length);
   const wishlistCount = useWishlistStore((s) => s.items.length);
+
+  const handleChangeAvatar = async () => {
+    const base64 = await pickSquareAvatarBase64();
+    if (!base64) return;
+    setIsUpdatingAvatar(true);
+    try {
+      await updateAvatar(base64);
+    } catch (err) {
+      Alert.alert(
+        'Gagal Mengganti Foto',
+        err instanceof Error ? err.message : 'Terjadi kesalahan saat mengunggah foto'
+      );
+    } finally {
+      setIsUpdatingAvatar(false);
+    }
+  };
 
   if (!user) {
     return (
@@ -64,7 +91,33 @@ export function ProfileScreen() {
         <View style={styles.innerMax}>
           {/* Kartu Identitas Akun */}
           <View style={styles.profileCard}>
-            <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
+            <Pressable
+              onPress={() => void handleChangeAvatar()}
+              disabled={isUpdatingAvatar}
+              style={styles.avatarWrap}
+              accessibilityLabel="Ganti Foto Profil"
+            >
+              {user.avatar_url ? (
+                <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
+              ) : (
+                <View style={styles.avatarFallback}>
+                  <Text style={styles.avatarInitials}>
+                    {user.name
+                      .split(' ')
+                      .slice(0, 2)
+                      .map((w) => w[0]?.toUpperCase() || '')
+                      .join('') || 'U'}
+                  </Text>
+                </View>
+              )}
+              <View style={styles.cameraBadge}>
+                {isUpdatingAvatar ? (
+                  <ActivityIndicator size={10} color="#FFFFFF" />
+                ) : (
+                  <Ionicons name="camera" size={12} color="#FFFFFF" />
+                )}
+              </View>
+            </Pressable>
             <View style={styles.identityText}>
               <Text style={styles.name} numberOfLines={1}>
                 {user.name}
@@ -349,6 +402,35 @@ export function ProfileScreen() {
                 color={Colors.textSecondary}
               />
             </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              onPress={() => navigation.navigate('CsChat')}
+              style={({ pressed }) => [
+                styles.menuRow,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.menuIconBox}>
+                <Ionicons
+                  name="headset-outline"
+                  size={19}
+                  color={Colors.primary}
+                />
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Chat CS Digimart</Text>
+                <Text style={styles.menuSub}>
+                  Hubungi Customer Service & Super Admin
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
           </View>
 
           {/* Keluar */}
@@ -469,6 +551,9 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     ...Shadows.soft,
   },
+  avatarWrap: {
+    position: 'relative',
+  },
   avatar: {
     width: 64,
     height: 64,
@@ -476,6 +561,32 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderWidth: 2.5,
     borderColor: Colors.primary,
+  },
+  avatarFallback: {
+    width: 64,
+    height: 64,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarInitials: {
+    fontSize: 20,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  cameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    backgroundColor: Colors.primary,
+    borderWidth: 2,
+    borderColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   identityText: {
     flex: 1,

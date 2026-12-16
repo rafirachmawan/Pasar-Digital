@@ -1,11 +1,14 @@
 import React, { useCallback, useState } from 'react';
 import {
+  ActivityIndicator,
+  Alert,
   FlatList,
   Image,
   Pressable,
   RefreshControl,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,18 +23,25 @@ import {
   AppLoadingView,
 } from '../../../core/components/StateViews';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
+import { pickSquareAvatarBase64 } from '../../../core/utils/avatarPicker';
 import { formatRupiah, formatShortDate } from '../../../core/utils/formatters';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { useAuthStore } from '../../auth/hooks/useAuthStore';
 import { storeApi } from '../api/storeApi';
 import { SellerDashboardData } from '../api/storeTypes';
 
 export function SellerDashboardScreen() {
   const navigation =
     useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+  const { user, updateAvatar } = useAuthStore();
   const [data, setData] = useState<SellerDashboardData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [isUpdatingAvatar, setIsUpdatingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'catalog' | 'sales'>('catalog');
+  const [catalogQuery, setCatalogQuery] = useState('');
+  const [salesFilter, setSalesFilter] = useState<'ALL' | 'PAID' | 'PENDING'>('ALL');
 
   const loadDashboard = useCallback(async (refresh = false) => {
     if (refresh) setIsRefreshing(true);
@@ -74,11 +84,27 @@ export function SellerDashboardScreen() {
   const products = data?.products ?? [];
   const sales = data?.sales ?? [];
 
+  const filteredProducts = catalogQuery.trim()
+    ? products.filter((p) =>
+        p.title.toLowerCase().includes(catalogQuery.trim().toLowerCase())
+      )
+    : products;
+
+  const filteredSales =
+    salesFilter === 'ALL'
+      ? sales
+      : sales.filter((s) =>
+          salesFilter === 'PAID' ? s.status === 'PAID' : s.status !== 'PAID'
+        );
+
+  const listData =
+    activeTab === 'catalog' ? filteredProducts : filteredSales;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
       <FlatList
-        data={products}
-        keyExtractor={(item) => item.id}
+        data={listData as Array<(typeof products)[number] & (typeof sales)[number]>}
+        keyExtractor={(item) => `${activeTab}-${item.id}`}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -93,11 +119,52 @@ export function SellerDashboardScreen() {
             {/* Dark Navy-Blue Hero Balance Card */}
             <View style={styles.balanceCard}>
               <View style={styles.balanceTop}>
-                <View style={styles.storeTextWrap}>
-                  <Text style={styles.storeName}>{store?.name ?? 'Toko Saya'}</Text>
-                  <Text style={styles.balanceLabel}>
-                    Saldo Aktif • Komisi Platform 0%
-                  </Text>
+                <View style={styles.storeIdentityRow}>
+                  <Pressable
+                    onPress={async () => {
+                      const base64 = await pickSquareAvatarBase64();
+                      if (!base64) return;
+                      setIsUpdatingAvatar(true);
+                      try {
+                        await updateAvatar(base64);
+                        await loadDashboard(true);
+                      } catch (err) {
+                        Alert.alert(
+                          'Gagal Mengganti Foto',
+                          err instanceof Error ? err.message : 'Terjadi kesalahan'
+                        );
+                      } finally {
+                        setIsUpdatingAvatar(false);
+                      }
+                    }}
+                    disabled={isUpdatingAvatar}
+                    style={styles.storeAvatarWrap}
+                    accessibilityLabel="Ganti Foto Toko & Profil"
+                  >
+                    {store?.logo_url || user?.avatar_url ? (
+                      <Image
+                        source={{ uri: store?.logo_url || user?.avatar_url }}
+                        style={styles.storeAvatar}
+                      />
+                    ) : (
+                      <View style={styles.storeAvatarFallback}>
+                        <Ionicons name="storefront" size={20} color="#FFFFFF" />
+                      </View>
+                    )}
+                    <View style={styles.storeCameraBadge}>
+                      {isUpdatingAvatar ? (
+                        <ActivityIndicator size={9} color="#1E3A8A" />
+                      ) : (
+                        <Ionicons name="camera" size={11} color="#1E3A8A" />
+                      )}
+                    </View>
+                  </Pressable>
+                  <View style={styles.storeTextWrap}>
+                    <Text style={styles.storeName}>{store?.name ?? 'Toko Saya'}</Text>
+                    <Text style={styles.balanceLabel}>
+                      Saldo Aktif • Komisi Platform 0%
+                    </Text>
+                  </View>
                 </View>
                 <View style={styles.promoPillRow}>
                   <View style={styles.promoPill}>
@@ -105,6 +172,13 @@ export function SellerDashboardScreen() {
                       {data?.active_promos ?? 0} Promo
                     </Text>
                   </View>
+                  <Pressable
+                    onPress={() => navigation.navigate('CsChat')}
+                    style={styles.editStoreBtn}
+                    accessibilityLabel="Hubungi CS Digimart"
+                  >
+                    <Ionicons name="headset-outline" size={16} color="#FFFFFF" />
+                  </Pressable>
                   {store ? (
                     <Pressable
                       onPress={() => navigation.navigate('EditStore', { store })}
@@ -169,138 +243,247 @@ export function SellerDashboardScreen() {
               onPress={() => navigation.navigate('UploadProduct')}
             />
 
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Katalog Toko Saya</Text>
-              <Text style={styles.sectionCount}>{products.length} item</Text>
-            </View>
-          </View>
-        }
-        ListEmptyComponent={
-          <AppEmptyView
-            iconName="cube-outline"
-            title="Belum ada produk"
-            subtitle="Unggah PDF, .apk, script, atau prompter pertama Anda."
-          />
-        }
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() =>
-              navigation.navigate('EditProduct', { product: item })
-            }
-            style={({ pressed }) => [
-              styles.productRow,
-              pressed && styles.rowPressed,
-            ]}
-          >
-            <View style={styles.productThumbBox}>
-              {item.preview_urls[0] ? (
-                <Image
-                  source={{ uri: item.preview_urls[0] }}
-                  style={styles.productThumb}
-                  resizeMode="cover"
-                />
-              ) : (
+            {/* Segmented Tab Switcher */}
+            <View style={styles.tabSwitchWrap}>
+              <Pressable
+                onPress={() => setActiveTab('catalog')}
+                style={[
+                  styles.tabSwitchBtn,
+                  activeTab === 'catalog' && styles.tabSwitchBtnActive,
+                ]}
+              >
                 <Ionicons
-                  name="document-text-outline"
-                  size={22}
-                  color={Colors.primary}
+                  name="cube-outline"
+                  size={15}
+                  color={
+                    activeTab === 'catalog'
+                      ? Colors.primary
+                      : Colors.textSecondary
+                  }
                 />
-              )}
-            </View>
-            <View style={styles.productInfo}>
-              <Text style={styles.productTitle} numberOfLines={2}>
-                {item.title}
-              </Text>
-              <View style={styles.productMetaRow}>
-                <FormatBadge format={item.file_format} />
-                <Text style={styles.productPrice}>
-                  {formatRupiah(item.price)}
+                <Text
+                  style={[
+                    styles.tabSwitchText,
+                    activeTab === 'catalog' && styles.tabSwitchTextActive,
+                  ]}
+                >
+                  Katalog Saya ({products.length})
                 </Text>
-                {item.is_active === false ? (
-                  <View style={styles.inactivePill}>
-                    <Text style={styles.inactivePillText}>Nonaktif</Text>
-                  </View>
-                ) : null}
-              </View>
-            </View>
-            <View style={styles.editIconWrap}>
-              <Ionicons
-                name="create-outline"
-                size={18}
-                color={Colors.primary}
-              />
-            </View>
-          </Pressable>
-        )}
-        ListFooterComponent={
-          <View style={styles.salesSection}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Riwayat Pembeli</Text>
-              <Text style={styles.sectionCount}>{sales.length} transaksi</Text>
-            </View>
-            {sales.length === 0 ? (
-              <View style={styles.emptySalesBox}>
+              </Pressable>
+
+              <Pressable
+                onPress={() => setActiveTab('sales')}
+                style={[
+                  styles.tabSwitchBtn,
+                  activeTab === 'sales' && styles.tabSwitchBtnActive,
+                ]}
+              >
                 <Ionicons
                   name="receipt-outline"
-                  size={24}
+                  size={15}
+                  color={
+                    activeTab === 'sales'
+                      ? Colors.primary
+                      : Colors.textSecondary
+                  }
+                />
+                <Text
+                  style={[
+                    styles.tabSwitchText,
+                    activeTab === 'sales' && styles.tabSwitchTextActive,
+                  ]}
+                >
+                  Riwayat Pembeli ({sales.length})
+                </Text>
+              </Pressable>
+            </View>
+
+            {activeTab === 'catalog' ? (
+              <View style={styles.tabSearchBox}>
+                <Ionicons
+                  name="search-outline"
+                  size={16}
                   color={Colors.textSecondary}
                 />
-                <Text style={styles.emptySalesText}>
-                  Belum ada transaksi pembelian di toko Anda.
-                </Text>
+                <TextInput
+                  value={catalogQuery}
+                  onChangeText={setCatalogQuery}
+                  placeholder="Cari produk di katalog toko..."
+                  placeholderTextColor={Colors.textSecondary}
+                  style={styles.tabSearchInput}
+                />
+                {catalogQuery ? (
+                  <Pressable onPress={() => setCatalogQuery('')} hitSlop={8}>
+                    <Ionicons
+                      name="close-circle"
+                      size={16}
+                      color={Colors.textSecondary}
+                    />
+                  </Pressable>
+                ) : null}
               </View>
             ) : (
-              sales.map((sale) => {
-                const isPaid = sale.status === 'PAID';
-                return (
-                  <View key={sale.id} style={styles.saleCard}>
-                    <View style={styles.saleTopRow}>
-                      <View style={styles.buyerWrap}>
-                        <Ionicons
-                          name="person-circle-outline"
-                          size={18}
-                          color={Colors.primary}
-                        />
-                        <Text style={styles.buyerName} numberOfLines={1}>
-                          {sale.buyer_name}
-                        </Text>
-                      </View>
-                      <View
+              <View style={styles.filterChipRow}>
+                {(
+                  [
+                    { id: 'ALL', label: `Semua (${sales.length})` },
+                    {
+                      id: 'PAID',
+                      label: `Lunas (${sales.filter((s) => s.status === 'PAID').length})`,
+                    },
+                    {
+                      id: 'PENDING',
+                      label: `Pending (${sales.filter((s) => s.status !== 'PAID').length})`,
+                    },
+                  ] as const
+                ).map((chip) => {
+                  const active = salesFilter === chip.id;
+                  return (
+                    <Pressable
+                      key={chip.id}
+                      onPress={() => setSalesFilter(chip.id)}
+                      style={[
+                        styles.filterChip,
+                        active && styles.filterChipActive,
+                      ]}
+                    >
+                      <Text
                         style={[
-                          styles.statusPill,
-                          isPaid ? styles.statusPaid : styles.statusPending,
+                          styles.filterChipText,
+                          active && styles.filterChipTextActive,
                         ]}
                       >
-                        <Text
-                          style={[
-                            styles.statusText,
-                            isPaid
-                              ? styles.statusTextPaid
-                              : styles.statusTextPending,
-                          ]}
-                        >
-                          {isPaid ? 'LUNAS' : sale.status}
-                        </Text>
-                      </View>
-                    </View>
-                    <Text style={styles.saleProductTitle} numberOfLines={2}>
-                      {sale.product_title}
-                    </Text>
-                    <View style={styles.saleBottomRow}>
-                      <Text style={styles.saleMeta}>
-                        {sale.buyer_email} • {sale.payment_method} •{' '}
-                        {formatShortDate(sale.paid_at || sale.created_at)}
+                        {chip.label}
                       </Text>
-                      <Text style={styles.saleAmount}>
-                        +{formatRupiah(sale.amount)}
-                      </Text>
-                    </View>
-                  </View>
-                );
-              })
+                    </Pressable>
+                  );
+                })}
+              </View>
             )}
           </View>
         }
+        ListEmptyComponent={
+          activeTab === 'catalog' ? (
+            <AppEmptyView
+              iconName="cube-outline"
+              title={
+                catalogQuery.trim()
+                  ? 'Produk tidak ditemukan'
+                  : 'Belum ada produk'
+              }
+              subtitle={
+                catalogQuery.trim()
+                  ? 'Coba kata kunci lain untuk mencari di katalog toko Anda.'
+                  : 'Unggah PDF, .apk, script, atau prompter pertama Anda.'
+              }
+            />
+          ) : (
+            <AppEmptyView
+              iconName="receipt-outline"
+              title="Belum ada transaksi"
+              subtitle="Riwayat pembeli yang checkout produk Anda akan tampil di sini."
+            />
+          )
+        }
+        renderItem={({ item }) => {
+          if (activeTab === 'catalog') {
+            return (
+              <Pressable
+                onPress={() =>
+                  navigation.navigate('EditProduct', { product: item })
+                }
+                style={({ pressed }) => [
+                  styles.productRow,
+                  pressed && styles.rowPressed,
+                ]}
+              >
+                <View style={styles.productThumbBox}>
+                  {item.preview_urls[0] ? (
+                    <Image
+                      source={{ uri: item.preview_urls[0] }}
+                      style={styles.productThumb}
+                      resizeMode="cover"
+                    />
+                  ) : (
+                    <Ionicons
+                      name="document-text-outline"
+                      size={22}
+                      color={Colors.primary}
+                    />
+                  )}
+                </View>
+                <View style={styles.productInfo}>
+                  <Text style={styles.productTitle} numberOfLines={2}>
+                    {item.title}
+                  </Text>
+                  <View style={styles.productMetaRow}>
+                    <FormatBadge format={item.file_format} />
+                    <Text style={styles.productPrice}>
+                      {formatRupiah(item.price)}
+                    </Text>
+                    {item.is_active === false ? (
+                      <View style={styles.inactivePill}>
+                        <Text style={styles.inactivePillText}>Nonaktif</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                </View>
+                <View style={styles.editIconWrap}>
+                  <Ionicons
+                    name="create-outline"
+                    size={18}
+                    color={Colors.primary}
+                  />
+                </View>
+              </Pressable>
+            );
+          }
+
+          const isPaid = item.status === 'PAID';
+          return (
+            <View style={styles.saleCard}>
+              <View style={styles.saleTopRow}>
+                <View style={styles.buyerWrap}>
+                  <Ionicons
+                    name="person-circle-outline"
+                    size={18}
+                    color={Colors.primary}
+                  />
+                  <Text style={styles.buyerName} numberOfLines={1}>
+                    {item.buyer_name}
+                  </Text>
+                </View>
+                <View
+                  style={[
+                    styles.statusPill,
+                    isPaid ? styles.statusPaid : styles.statusPending,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.statusText,
+                      isPaid ? styles.statusTextPaid : styles.statusTextPending,
+                    ]}
+                  >
+                    {isPaid ? 'LUNAS' : item.status}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.saleProductTitle} numberOfLines={2}>
+                {item.product_title}
+              </Text>
+              <View style={styles.saleBottomRow}>
+                <Text style={styles.saleMeta}>
+                  {item.buyer_email} • {item.payment_method} •{' '}
+                  {formatShortDate(item.paid_at || item.created_at)}
+                </Text>
+                <Text style={styles.saleAmount}>
+                  +{formatRupiah(item.amount)}
+                </Text>
+              </View>
+            </View>
+          );
+        }}
       />
     </SafeAreaView>
   );
@@ -335,6 +518,42 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     justifyContent: 'space-between',
     gap: Spacing.sm,
+  },
+  storeIdentityRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.md,
+    flex: 1,
+  },
+  storeAvatarWrap: {
+    position: 'relative',
+  },
+  storeAvatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.7)',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  storeAvatarFallback: {
+    width: 48,
+    height: 48,
+    borderRadius: 16,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  storeCameraBadge: {
+    position: 'absolute',
+    right: -3,
+    bottom: -3,
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   storeTextWrap: {
     flex: 1,
@@ -596,5 +815,79 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: '800',
     color: '#16A34A',
+  },
+  tabSwitchWrap: {
+    flexDirection: 'row',
+    backgroundColor: Colors.surface,
+    borderRadius: 14,
+    padding: 4,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    gap: 4,
+  },
+  tabSwitchBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  tabSwitchBtnActive: {
+    backgroundColor: Colors.background,
+    ...Shadows.soft,
+  },
+  tabSwitchText: {
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  tabSwitchTextActive: {
+    fontWeight: '700',
+    color: Colors.primary,
+  },
+  tabSearchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: Colors.surface,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingHorizontal: Spacing.md,
+    height: 40,
+  },
+  tabSearchInput: {
+    flex: 1,
+    ...Typography.body,
+    fontSize: 13,
+    paddingVertical: 0,
+  },
+  filterChipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  filterChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: Colors.surface,
+  },
+  filterChipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  filterChipTextActive: {
+    color: Colors.primaryDark,
+    fontWeight: '700',
   },
 });
