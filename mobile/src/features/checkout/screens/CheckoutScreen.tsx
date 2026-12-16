@@ -70,9 +70,25 @@ export function CheckoutScreen({ route, navigation }: Props) {
       .getOrder(orderId)
       .then((res) => {
         if (!active) return;
-        setCreatedOrders([res.order]);
+        setCreatedOrders(
+          res.orders && res.orders.length > 0 ? res.orders : [res.order]
+        );
         setCheckoutGroupId(res.order.checkout_group_id || res.order.id);
-        setCheckoutProducts(res.product ? [res.product] : []);
+        setCheckoutProducts(
+          res.products && res.products.length > 0
+            ? res.products
+            : res.product
+            ? [res.product]
+            : []
+        );
+        if (
+          res.order.status === 'EXPIRED' ||
+          res.order.status === 'CANCELLED'
+        ) {
+          setError(
+            'Tagihan ini telah kedaluwarsa atau dibatalkan. Silakan buat checkout baru.'
+          );
+        }
         if (res.order.payment_method === 'VA') {
           setPaymentMethod('VA');
           if (
@@ -127,6 +143,17 @@ export function CheckoutScreen({ route, navigation }: Props) {
         const res = await checkoutApi.checkGroupStatus(targetGroup);
         if (res.status === 'PAID') {
           markPaidSuccess(res.orders);
+        } else if (res.status === 'EXPIRED' || res.status === 'CANCELLED') {
+          setCreatedOrders(res.orders);
+          setError(
+            'Tagihan ini telah kedaluwarsa atau dibatalkan. Silakan buat checkout baru.'
+          );
+          if (!silent) {
+            Alert.alert(
+              'Tagihan Tidak Aktif',
+              'Pembayaran telah kedaluwarsa atau dibatalkan oleh Midtrans.'
+            );
+          }
         } else if (!silent) {
           Alert.alert(
             'Menunggu Pembayaran',
@@ -148,12 +175,19 @@ export function CheckoutScreen({ route, navigation }: Props) {
 
   // Auto-poll status setiap 5 detik saat menunggu pembayaran Midtrans di Step 2
   useEffect(() => {
-    if (currentStep !== 2 || !checkoutGroupId) return;
+    if (
+      currentStep !== 2 ||
+      !checkoutGroupId ||
+      primaryOrder?.status === 'EXPIRED' ||
+      primaryOrder?.status === 'CANCELLED'
+    ) {
+      return;
+    }
     const timer = setInterval(() => {
       void handleCheckStatus(true);
     }, 5000);
     return () => clearInterval(timer);
-  }, [currentStep, checkoutGroupId, handleCheckStatus]);
+  }, [currentStep, checkoutGroupId, primaryOrder?.status, handleCheckStatus]);
 
   const handleCreateOrder = async () => {
     if (checkoutProducts.length === 0) return;

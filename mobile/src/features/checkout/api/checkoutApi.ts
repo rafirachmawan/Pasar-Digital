@@ -21,6 +21,8 @@ export interface OrderModel {
 export interface CreateOrderResponse {
   order: OrderModel;
   product: ProductItem;
+  orders?: OrderModel[];
+  products?: ProductItem[];
   checkout_group_id?: string;
   gateway_fee?: number;
   total_amount?: number;

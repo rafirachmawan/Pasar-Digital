@@ -2,6 +2,8 @@ import { signJwt } from '../../core/auth_middleware.js';
 import { hashPassword } from '../../core/password.js';
 import { uploadObject } from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
+import { disputeRepository } from '../disputes/dispute.repository.js';
+import { notificationRepository } from '../notifications/notification.repository.js';
 import { adminRepository } from './admin.repository.js';
 
 export const adminService = {
@@ -108,6 +110,17 @@ export const adminService = {
     if (!updated) {
       throw new ServiceError(400, 'Withdraw tidak ditemukan atau sudah diproses', 'ALREADY_PROCESSED');
     }
+    const storeOwner = await adminRepository.findStoreOwnerByStoreId(updated.store_id);
+    if (storeOwner?.user_id) {
+      await notificationRepository
+        .create({
+          userId: storeOwner.user_id,
+          title: 'Penarikan Dana Disetujui',
+          body: `Penarikan saldo Rp${Number(updated.amount).toLocaleString('id-ID')} untuk ${storeOwner.name} telah ditransfer (Ref: ${proof}).`,
+          type: 'WALLET',
+        })
+        .catch(() => {});
+    }
     return updated;
   },
 
@@ -115,6 +128,17 @@ export const adminService = {
     const updated = await adminRepository.rejectWithdrawAtomic(id);
     if (!updated) {
       throw new ServiceError(400, 'Withdraw tidak ditemukan atau sudah diproses', 'ALREADY_PROCESSED');
+    }
+    const storeOwner = await adminRepository.findStoreOwnerByStoreId(updated.store_id);
+    if (storeOwner?.user_id) {
+      await notificationRepository
+        .create({
+          userId: storeOwner.user_id,
+          title: 'Penarikan Dana Ditolak',
+          body: `Penarikan saldo Rp${Number(updated.amount).toLocaleString('id-ID')} untuk ${storeOwner.name} ditolak dan saldo telah dikembalikan.`,
+          type: 'WALLET',
+        })
+        .catch(() => {});
     }
     return updated;
   },
@@ -231,5 +255,62 @@ export const adminService = {
       isForceUpdate: body?.is_force_update !== undefined ? Boolean(body.is_force_update) : null,
       changelog: body?.changelog !== undefined ? String(body.changelog).trim() : null,
     });
+  },
+
+  async listTransactions(statusFilter) {
+    const normalized = statusFilter ? String(statusFilter).trim().toUpperCase() : 'ALL';
+    return adminRepository.findAllTransactions(normalized);
+  },
+
+  async listDisputes() {
+    return disputeRepository.findAllForAdmin();
+  },
+
+  async resolveDispute(id, body) {
+    const action = String(body?.action || '').trim().toUpperCase();
+    const adminNote = String(body?.admin_note || '').trim();
+    if (!['REFUND', 'REJECT'].includes(action)) {
+      throw new ServiceError(400, 'Aksi resolusi harus REFUND atau REJECT', 'VALIDATION_ERROR');
+    }
+
+    const resolved = await disputeRepository.resolveAtomic(id, action, adminNote);
+    if (!resolved) {
+      throw new ServiceError(400, 'Komplain tidak ditemukan atau sudah diproses', 'ALREADY_PROCESSED');
+    }
+
+    const { dispute, meta } = resolved;
+    if (action === 'REFUND') {
+      await Promise.all([
+        notificationRepository
+          .create({
+            userId: meta.buyer_id,
+            title: 'Komplain Disetujui & Dana Dikembalikan',
+            body: `Komplain produk "${meta.product_title}" disetujui. Status pesanan diubah menjadi REFUNDED.${adminNote ? ` Catatan: ${adminNote}` : ''}`,
+            type: 'DISPUTE',
+          })
+          .catch(() => {}),
+        meta.store_owner_id
+          ? notificationRepository
+              .create({
+                userId: meta.store_owner_id,
+                title: 'Pengembalian Dana Komplain',
+                body: `Komplain pada "${meta.product_title}" disetujui Super Admin. Saldo toko dikurangi Rp${Number(meta.amount).toLocaleString('id-ID')}.`,
+                type: 'DISPUTE',
+              })
+              .catch(() => {})
+          : Promise.resolve(),
+      ]);
+    } else if (meta.buyer_id) {
+      await notificationRepository
+        .create({
+          userId: meta.buyer_id,
+          title: 'Komplain Ditolak',
+          body: `Komplain produk "${meta.product_title}" ditolak oleh Super Admin.${adminNote ? ` Alasan: ${adminNote}` : ''}`,
+          type: 'DISPUTE',
+        })
+        .catch(() => {});
+    }
+
+    return dispute;
   },
 };

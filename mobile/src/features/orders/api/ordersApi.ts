@@ -1,4 +1,4 @@
-import { apiGet } from '../../../core/network/apiClient';
+import { apiGet, apiPost } from '../../../core/network/apiClient';
 
 export interface BuyerOrderItem {
   id: string;
@@ -13,6 +13,21 @@ export interface BuyerOrderItem {
   created_at: string;
 }
 
+export interface OrderDisputeItem {
+  id: string;
+  order_id: string;
+  reason: string;
+  description: string;
+  status: 'OPEN' | 'REFUNDED' | 'REJECTED' | string;
+  admin_note: string | null;
+  created_at: string;
+}
+
 export const ordersApi = {
   fetchMyOrders: () => apiGet<BuyerOrderItem[]>('/orders'),
+  fetchMyDisputes: () => apiGet<OrderDisputeItem[]>('/disputes/me'),
+  submitDispute: (
+    orderId: string,
+    payload: { reason: string; description: string }
+  ) => apiPost<OrderDisputeItem>(`/orders/${orderId}/dispute`, payload),
 };

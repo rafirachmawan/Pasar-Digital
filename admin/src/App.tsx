@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import {
+  AlertTriangle,
   FolderTree,
   LayoutDashboard,
   LogOut,
   Megaphone,
   PackageCheck,
+  ReceiptText,
   ShieldCheck,
   Smartphone,
   Store,
@@ -14,16 +16,20 @@ import { getAdminToken, setAdminToken } from './core/network/apiClient';
 import { AdminLoginPage } from './features/auth/AdminLoginPage';
 import { AppVersionPage } from './features/app_version/AppVersionPage';
 import { CategoriesPage } from './features/categories/CategoriesPage';
+import { DisputesPage } from './features/disputes/DisputesPage';
 import { ModerationPage } from './features/moderation/ModerationPage';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { PriorityPackagesPage } from './features/priority_packages/PriorityPackagesPage';
 import { StoresPage } from './features/stores/StoresPage';
+import { TransactionsPage } from './features/transactions/TransactionsPage';
 import { WithdrawsPage } from './features/withdraws/WithdrawsPage';
 
 type AdminTab =
   | 'overview'
   | 'stores'
+  | 'transactions'
   | 'withdraws'
+  | 'disputes'
   | 'moderation'
   | 'categories'
   | 'priority'
@@ -40,7 +46,9 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { id: 'overview', label: 'Ringkasan', icon: LayoutDashboard },
       { id: 'stores', label: 'Toko & Produk', icon: Store },
+      { id: 'transactions', label: 'Transaksi Midtrans', icon: ReceiptText },
       { id: 'withdraws', label: 'Approval Withdraw', icon: Wallet },
+      { id: 'disputes', label: 'Komplain & Refund', icon: AlertTriangle },
     ],
   },
   {
@@ -74,8 +82,12 @@ export function App() {
         return <OverviewPage />;
       case 'stores':
         return <StoresPage />;
+      case 'transactions':
+        return <TransactionsPage />;
       case 'withdraws':
         return <WithdrawsPage />;
+      case 'disputes':
+        return <DisputesPage />;
       case 'moderation':
         return <ModerationPage />;
       case 'categories':

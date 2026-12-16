@@ -190,6 +190,14 @@ export const adminRepository = {
     return result.rows;
   },
 
+  async findStoreOwnerByStoreId(storeId) {
+    const result = await dbQuery(
+      'SELECT user_id, name FROM stores WHERE id = $1 LIMIT 1',
+      [storeId]
+    );
+    return result.rows[0] || null;
+  },
+
   async approveWithdraw(id, transferProof) {
     const result = await dbQuery(
       `UPDATE wallet_transactions
@@ -356,5 +364,26 @@ export const adminRepository = {
       [versionCode, latestVersion, apkUrl, isForceUpdate, changelog]
     );
     return result.rows[0] || null;
+  },
+
+  async findAllTransactions(statusFilter) {
+    const hasFilter = Boolean(statusFilter && statusFilter !== 'ALL');
+    const result = await dbQuery(
+      `SELECT o.id, o.checkout_group_id, o.amount, o.gateway_fee, o.platform_fee,
+              o.payment_method, o.bank_code, o.status, o.payment_url,
+              o.created_at, o.paid_at,
+              p.id AS product_id, p.title AS product_title, p.file_format,
+              s.id AS store_id, s.name AS store_name,
+              u.id AS buyer_id, u.name AS buyer_name, u.email AS buyer_email
+       FROM orders o
+       JOIN products p ON p.id = o.product_id
+       JOIN stores s ON s.id = o.store_id
+       JOIN users u ON u.id = o.buyer_id
+       ${hasFilter ? 'WHERE o.status = $1' : ''}
+       ORDER BY o.created_at DESC
+       LIMIT 200`,
+      hasFilter ? [statusFilter] : []
+    );
+    return result.rows;
   },
 };

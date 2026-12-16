@@ -132,4 +132,12 @@ export const storeRepository = {
     const stats = await this.getFollowerStats(storeId, userId);
     return { following: true, ...stats };
   },
+
+  async findFollowerUserIds(storeId) {
+    const res = await dbQuery(
+      'SELECT user_id FROM store_followers WHERE store_id = $1',
+      [storeId]
+    );
+    return res.rows.map((r) => r.user_id);
+  },
 };

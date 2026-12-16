@@ -72,6 +72,19 @@ export const orderRepository = {
     return Boolean(res.rows[0]);
   },
 
+  async updateGroupStatus(orderIdOrGroupId, newStatus) {
+    const res = await query(
+      `UPDATE orders
+       SET status = $1
+       WHERE (checkout_group_id = $2 OR id = $2) AND status = 'PENDING'
+       RETURNING id, buyer_id, product_id, store_id, amount, platform_fee, gateway_fee,
+                 checkout_group_id, payment_method, bank_code, status, payment_url,
+                 va_number, qris_string, qr_image_url, created_at, paid_at`,
+      [newStatus, orderIdOrGroupId]
+    );
+    return res.rows;
+  },
+
   async createOrder(data) {
     const res = await query(
       `INSERT INTO orders (

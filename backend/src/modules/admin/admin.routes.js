@@ -207,4 +207,31 @@ export function registerAdminRoutes(router) {
     const updated = await adminService.updateAppVersion(body);
     sendSuccess(res, 200, 'Versi .apk terbaru berhasil diperbarui', updated);
   });
+
+  // --- Monitoring Transaksi Midtrans ---
+  router.get('/api/admin/transactions', async ({ req, query, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const rows = await adminService.listTransactions(query?.status);
+    sendSuccess(res, 200, 'Daftar transaksi berhasil diambil', rows);
+  });
+
+  // --- Pusat Komplain & Refund ---
+  router.get('/api/admin/disputes', async ({ req, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const rows = await adminService.listDisputes();
+    sendSuccess(res, 200, 'Daftar komplain berhasil diambil', rows);
+  });
+
+  router.post('/api/admin/disputes/:id/resolve', async ({ req, params, body, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const resolved = await adminService.resolveDispute(params.id, body);
+      sendSuccess(res, 200, 'Resolusi komplain berhasil disimpan', resolved);
+    } catch (err) {
+      handleErr(res, err);
+    }
+  });
 }

@@ -64,6 +64,15 @@ export function registerOrderRoutes(router) {
   });
 
   router.post('/api/orders/:id/simulate-pay', async ({ req, params, res }) => {
+    if (process.env.NODE_ENV === 'production') {
+      sendError(
+        res,
+        403,
+        'Simulasi pembayaran dinonaktifkan di mode production',
+        'FORBIDDEN'
+      );
+      return;
+    }
     const user = await requireAuth(req, res);
     if (!user) return;
     try {

@@ -124,6 +124,12 @@ async function settleGroupOrOrderAtomic(groupIdOrOrderId) {
   return result;
 }
 
+function mapMidtransTerminalStatus(txStatus) {
+  if (txStatus === 'expire') return 'EXPIRED';
+  if (txStatus === 'cancel' || txStatus === 'deny') return 'CANCELLED';
+  return null;
+}
+
 export const orderService = {
   async listByBuyer(buyerId) {
     return orderRepository.findByBuyer(buyerId);
@@ -275,8 +281,16 @@ export const orderService = {
     if (!order) {
       throw new ServiceError(404, 'Pesanan tidak ditemukan', 'ORDER_NOT_FOUND');
     }
-    const product = await orderRepository.findActiveProduct(order.product_id);
-    return { order, product };
+    const groupKey = order.checkout_group_id || order.id;
+    const groupOrders = await orderRepository.findByGroupAndBuyer(groupKey, buyerId);
+    const orders = groupOrders.length > 0 ? groupOrders : [order];
+    const products = (
+      await Promise.all(orders.map((o) => orderRepository.findActiveProduct(o.product_id)))
+    ).filter(Boolean);
+    const product =
+      products.find((p) => p.id === order.product_id) ||
+      (await orderRepository.findActiveProduct(order.product_id));
+    return { order, product, orders, products };
   },
 
   async checkGroupStatus(groupId, buyerId) {
@@ -290,6 +304,13 @@ export const orderService = {
       return { status: 'PAID', orders };
     }
 
+    const terminalExisting = orders.find(
+      (o) => o.status === 'EXPIRED' || o.status === 'CANCELLED'
+    );
+    if (terminalExisting) {
+      return { status: terminalExisting.status, orders };
+    }
+
     if (isMidtransConfigured()) {
       const mtStatus = await checkMidtransStatus(groupId);
       const txStatus = mtStatus?.transaction_status;
@@ -301,6 +322,15 @@ export const orderService = {
       if (isSettled) {
         const settled = await settleGroupOrOrderAtomic(groupId);
         return { status: 'PAID', orders: settled.orders };
+      }
+
+      const terminalStatus = mapMidtransTerminalStatus(txStatus);
+      if (terminalStatus) {
+        const updated = await orderRepository.updateGroupStatus(groupId, terminalStatus);
+        return {
+          status: terminalStatus,
+          orders: updated.length > 0 ? updated : orders,
+        };
       }
     }
 
@@ -338,6 +368,17 @@ export const orderService = {
     if (isPaid) {
       const settled = await settleGroupOrOrderAtomic(orderId);
       return { settled: true, alreadyPaid: settled.alreadyPaid, orders: settled.orders };
+    }
+
+    const terminalStatus = mapMidtransTerminalStatus(txStatus);
+    if (terminalStatus) {
+      const updated = await orderRepository.updateGroupStatus(orderId, terminalStatus);
+      return {
+        settled: false,
+        status: terminalStatus,
+        transaction_status: txStatus,
+        updated_count: updated.length,
+      };
     }
 
     return { settled: false, transaction_status: txStatus };

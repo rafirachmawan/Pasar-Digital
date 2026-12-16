@@ -4,6 +4,8 @@ import {
   uploadObject,
 } from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
+import { notificationRepository } from '../notifications/notification.repository.js';
+import { storeRepository } from '../stores/store.repository.js';
 import { productRepository } from './product.repository.js';
 
 export const productService = {
@@ -198,6 +200,25 @@ export const productService = {
       fileKey,
       previewUrls,
     });
+
+    storeRepository
+      .findFollowerUserIds(store.id)
+      .then((followerIds) => {
+        if (followerIds.length === 0) return;
+        return Promise.all(
+          followerIds
+            .filter((fid) => fid !== userId)
+            .map((fid) =>
+              notificationRepository.create({
+                userId: fid,
+                title: `Produk Baru dari ${store.name}`,
+                body: `${created.title} (Rp${Number(created.price).toLocaleString('id-ID')}) baru saja dirilis.`,
+                type: 'PRODUCT',
+              })
+            )
+        );
+      })
+      .catch(() => {});
 
     return {
       ...created,

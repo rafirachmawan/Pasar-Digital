@@ -14,6 +14,7 @@ import { registerPriorityRoutes } from './modules/priority/priority.routes.js';
 import { registerWishlistRoutes } from './modules/wishlist/wishlist.routes.js';
 import { registerNotificationRoutes } from './modules/notifications/notification.routes.js';
 import { registerChatRoutes } from './modules/chats/chat.routes.js';
+import { registerDisputeRoutes } from './modules/disputes/dispute.routes.js';
 import { registerAdminRoutes } from './modules/admin/admin.routes.js';
 import { startSchedulers } from './core/scheduler.js';
 
@@ -36,6 +37,7 @@ registerPriorityRoutes(router);
 registerWishlistRoutes(router);
 registerNotificationRoutes(router);
 registerChatRoutes(router);
+registerDisputeRoutes(router);
 registerAdminRoutes(router);
 
 const server = http.createServer((req, res) => {
