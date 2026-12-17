@@ -97,16 +97,20 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
   const handleGooglePress = () => {
     clearError();
     setLocalError(null);
-    if (
-      (GOOGLE_CLIENT_ID || GOOGLE_ANDROID_CLIENT_ID || GOOGLE_IOS_CLIENT_ID) &&
-      googleRequest
-    ) {
-      void promptGoogleAsync();
+    const hasClientId = Boolean(
+      GOOGLE_CLIENT_ID || GOOGLE_ANDROID_CLIENT_ID || GOOGLE_IOS_CLIENT_ID
+    );
+    if (!hasClientId) {
+      setLocalError(
+        'Login Google belum dikonfigurasi. Tambahkan EXPO_PUBLIC_GOOGLE_CLIENT_ID (dan Android Client ID) terlebih dahulu.'
+      );
       return;
     }
-    loginDemo('rafi.buyer@gmail.com', 'Rafi Pratama').then((ok) => {
-      if (ok) onSuccess?.();
-    });
+    if (!googleRequest) {
+      setLocalError('Menyiapkan sesi Google OAuth, silakan coba sesaat lagi.');
+      return;
+    }
+    void promptGoogleAsync();
   };
 
   const handleSubmit = () => {

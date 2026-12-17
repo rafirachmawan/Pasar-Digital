@@ -14,12 +14,16 @@
         "buildType": "apk"
       },
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://pasar-digital-gules.vercel.app/api"
+        "EXPO_PUBLIC_API_URL": "https://pasar-digital-gules.vercel.app/api",
+        "EXPO_PUBLIC_GOOGLE_CLIENT_ID": "203734663175-pveil8374odt21407vu0f418pue0067q.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "203734663175-ec1rtc4rl2qb2256b1dvsrv83eq9jvts.apps.googleusercontent.com"
       }
     },
     "production": {
       "env": {
-        "EXPO_PUBLIC_API_URL": "https://pasar-digital-gules.vercel.app/api"
+        "EXPO_PUBLIC_API_URL": "https://pasar-digital-gules.vercel.app/api",
+        "EXPO_PUBLIC_GOOGLE_CLIENT_ID": "203734663175-pveil8374odt21407vu0f418pue0067q.apps.googleusercontent.com",
+        "EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID": "203734663175-ec1rtc4rl2qb2256b1dvsrv83eq9jvts.apps.googleusercontent.com"
       }
     }
   }

@@ -34,6 +34,11 @@
       "expo-web-browser",
       "expo-secure-store",
       "expo-font"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e6303586-cd2b-46af-87a1-0181c58c7ec4"
+      }
+    }
   }
 }

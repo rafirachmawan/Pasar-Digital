@@ -37,8 +37,11 @@ async function verifyGoogleIdToken(idToken) {
     throw new ServiceError(401, 'Token Google OAuth tidak valid', 'INVALID_GOOGLE_TOKEN');
   }
   const info = await res.json();
-  const expectedAud = process.env.GOOGLE_CLIENT_ID;
-  if (expectedAud && info.aud !== expectedAud) {
+  const allowedAudiences = String(process.env.GOOGLE_CLIENT_ID || '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  if (allowedAudiences.length > 0 && !allowedAudiences.includes(info.aud)) {
     throw new ServiceError(401, 'Client ID Google OAuth tidak sesuai', 'INVALID_GOOGLE_AUD');
   }
   return {
