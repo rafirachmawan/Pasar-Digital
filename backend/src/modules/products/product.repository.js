@@ -11,8 +11,9 @@ export const productRepository = {
 
     const res = await query(
       `SELECT p.id, p.store_id, s.name AS store_name, s.logo_url AS store_logo,
-              p.category_id, p.title, p.description, p.price, p.file_format,
-              p.file_size_mb, p.file_key, p.preview_urls, p.is_active, p.created_at
+              p.category_id, p.title, p.description, p.price, p.original_price, p.file_format,
+              p.file_size_mb, p.file_key, p.preview_urls, p.is_active,
+              p.affiliate_enabled, p.affiliate_commission_pct, p.created_at
        FROM products p
        JOIN stores s ON s.id = p.store_id
        ${where}
@@ -25,8 +26,9 @@ export const productRepository = {
   async findById(id) {
     const res = await query(
       `SELECT p.id, p.store_id, p.category_id, c.name AS category_name,
-              p.title, p.description, p.price, p.file_format, p.file_size_mb,
-              p.file_key, p.preview_urls, p.is_active, p.created_at,
+              p.title, p.description, p.price, p.original_price, p.file_format, p.file_size_mb,
+              p.file_key, p.preview_urls, p.is_active,
+              p.affiliate_enabled, p.affiliate_commission_pct, p.created_at,
               s.name AS store_name, s.slug AS store_slug, s.logo_url AS store_logo,
               (SELECT COUNT(*)::int FROM orders o WHERE o.product_id = p.id AND o.status = 'PAID') AS sold_count,
               (SELECT ROUND(AVG(pr.rating)::numeric, 1)::float FROM product_reviews pr WHERE pr.product_id = p.id) AS rating_avg,
@@ -47,18 +49,25 @@ export const productRepository = {
        SET title = COALESCE($1, title),
            description = COALESCE($2, description),
            price = COALESCE($3, price),
+           original_price = CASE WHEN $10::boolean THEN $11::bigint ELSE original_price END,
            category_id = COALESCE($4, category_id),
-           is_active = COALESCE($5, is_active)
-       WHERE id = $6 AND store_id = $7
-       RETURNING id, store_id, category_id, title, description, price, file_format, file_size_mb, file_key, preview_urls, is_active, created_at`,
+           is_active = COALESCE($5, is_active),
+           affiliate_enabled = COALESCE($6, affiliate_enabled),
+           affiliate_commission_pct = COALESCE($7, affiliate_commission_pct)
+       WHERE id = $8 AND store_id = $9
+       RETURNING id, store_id, category_id, title, description, price, original_price, file_format, file_size_mb, file_key, preview_urls, is_active, affiliate_enabled, affiliate_commission_pct, created_at`,
       [
         fields.title,
         fields.description,
         fields.price,
         fields.categoryId,
         fields.isActive,
+        fields.affiliateEnabled,
+        fields.affiliateCommissionPct,
         productId,
         storeId,
+        Boolean(fields.hasOriginalPrice),
+        fields.originalPrice ?? null,
       ]
     );
     return res.rows[0] || null;
@@ -123,9 +132,14 @@ export const productRepository = {
 
   async create(data) {
     const res = await query(
-      `INSERT INTO products (id, store_id, category_id, title, description, price, file_format, file_size_mb, file_key, preview_urls)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb)
-       RETURNING id, store_id, category_id, title, description, price, file_format, file_size_mb, file_key, preview_urls, is_active, created_at`,
+      `INSERT INTO products (
+         id, store_id, category_id, title, description, price, original_price, file_format,
+         file_size_mb, file_key, preview_urls, affiliate_enabled, affiliate_commission_pct
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12, $13)
+       RETURNING id, store_id, category_id, title, description, price, original_price, file_format,
+                 file_size_mb, file_key, preview_urls, is_active,
+                 affiliate_enabled, affiliate_commission_pct, created_at`,
       [
         data.id,
         data.storeId,
@@ -133,10 +147,13 @@ export const productRepository = {
         data.title,
         data.description,
         data.price,
+        data.originalPrice ?? null,
         data.fileFormat,
         data.fileSizeMb,
         data.fileKey,
         JSON.stringify(data.previewUrls),
+        Boolean(data.affiliateEnabled),
+        Number(data.affiliateCommissionPct || 0),
       ]
     );
     return res.rows[0];

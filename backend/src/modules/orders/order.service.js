@@ -7,13 +7,15 @@ import {
   verifyMidtransSignature,
 } from '../../core/midtrans.js';
 import { ServiceError } from '../auth/auth.service.js';
+import { affiliateRepository } from '../affiliate/affiliate.repository.js';
 import { notificationRepository } from '../notifications/notification.repository.js';
 import { orderRepository } from './order.repository.js';
 
 async function settleGroupOrOrderAtomic(groupIdOrOrderId) {
   const result = await withTransaction(async (client) => {
     const ordersRes = await client.query(
-      `SELECT id, buyer_id, product_id, store_id, amount, status
+      `SELECT id, buyer_id, product_id, store_id, amount, status,
+              affiliate_user_id, affiliate_commission_amount
        FROM orders
        WHERE checkout_group_id = $1 OR id = $1
        FOR UPDATE`,
@@ -56,14 +58,21 @@ async function settleGroupOrOrderAtomic(groupIdOrOrderId) {
       );
 
       const productRes = await client.query(
-        'SELECT title FROM products WHERE id = $1 LIMIT 1',
+        'SELECT title, affiliate_commission_pct FROM products WHERE id = $1 LIMIT 1',
         [order.product_id]
       );
       const productTitle = productRes.rows[0]?.title || order.product_id;
+      const commissionPct = Number(productRes.rows[0]?.affiliate_commission_pct || 0);
+
+      const affiliateUserId = order.affiliate_user_id || null;
+      const affiliateCommission = affiliateUserId
+        ? Math.min(Number(order.affiliate_commission_amount || 0), Number(order.amount))
+        : 0;
+      const sellerNetAmount = Number(order.amount) - affiliateCommission;
 
       await client.query(
         'UPDATE stores SET balance = balance + $1 WHERE id = $2',
-        [order.amount, order.store_id]
+        [sellerNetAmount, order.store_id]
       );
 
       await client.query(
@@ -72,10 +81,32 @@ async function settleGroupOrOrderAtomic(groupIdOrOrderId) {
         [
           `wtx_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
           order.store_id,
-          order.amount,
-          `Penjualan: ${productTitle}`,
+          sellerNetAmount,
+          affiliateCommission > 0
+            ? `Penjualan: ${productTitle} (potong affiliate Rp${affiliateCommission.toLocaleString('id-ID')})`
+            : `Penjualan: ${productTitle}`,
         ]
       );
+
+      if (affiliateUserId && affiliateCommission > 0) {
+        await client.query(
+          'UPDATE users SET affiliate_balance = COALESCE(affiliate_balance, 0) + $1 WHERE id = $2',
+          [affiliateCommission, affiliateUserId]
+        );
+        await client.query(
+          `INSERT INTO affiliate_earnings (id, order_id, product_id, affiliate_user_id, amount, commission_pct)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (order_id) DO NOTHING`,
+          [
+            `afe_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            order.id,
+            order.product_id,
+            affiliateUserId,
+            affiliateCommission,
+            commissionPct,
+          ]
+        );
+      }
 
       const storeRes = await client.query(
         'SELECT user_id FROM stores WHERE id = $1 LIMIT 1',
@@ -84,8 +115,10 @@ async function settleGroupOrOrderAtomic(groupIdOrOrderId) {
       notificationsToSend.push({
         buyerId: order.buyer_id,
         sellerUserId: storeRes.rows[0]?.user_id || null,
+        affiliateUserId,
+        affiliateCommission,
         productTitle,
-        amount: order.amount,
+        amount: sellerNetAmount,
       });
     }
 
@@ -112,8 +145,21 @@ async function settleGroupOrOrderAtomic(groupIdOrOrderId) {
               .create({
                 userId: item.sellerUserId,
                 title: 'Penjualan Baru Masuk',
-                body: `"${item.productTitle}" terjual (+Rp${Number(item.amount).toLocaleString('id-ID')}).`,
+                body:
+                  item.affiliateCommission > 0
+                    ? `"${item.productTitle}" terjual (+Rp${Number(item.amount).toLocaleString('id-ID')} bersih setelah komisi affiliate Rp${Number(item.affiliateCommission).toLocaleString('id-ID')}).`
+                    : `"${item.productTitle}" terjual (+Rp${Number(item.amount).toLocaleString('id-ID')}).`,
                 type: 'NEW_SALE',
+              })
+              .catch(() => {})
+          : Promise.resolve(),
+        item.affiliateUserId && item.affiliateCommission > 0
+          ? notificationRepository
+              .create({
+                userId: item.affiliateUserId,
+                title: 'Komisi Affiliate Masuk!',
+                body: `Anda mendapatkan upah affiliate +Rp${Number(item.affiliateCommission).toLocaleString('id-ID')} dari penjualan "${item.productTitle}".`,
+                type: 'AFFILIATE_EARNING',
               })
               .catch(() => {})
           : Promise.resolve(),
@@ -137,7 +183,12 @@ export const orderService = {
 
   async createGroupCheckout(
     buyerId,
-    { product_ids = [], payment_method = 'QRIS', bank_code = 'bca' }
+    {
+      product_ids = [],
+      payment_method = 'QRIS',
+      bank_code = 'bca',
+      affiliate_code = null,
+    }
   ) {
     const ids = Array.isArray(product_ids)
       ? [...new Set(product_ids.map((id) => String(id).trim()).filter(Boolean))]
@@ -221,10 +272,40 @@ export const orderService = {
       );
     }
 
+    let resolvedAffiliate = null;
+    if (affiliate_code && String(affiliate_code).trim()) {
+      const codeClean = String(affiliate_code).trim().toUpperCase();
+      const link = await affiliateRepository.findLinkByCode(codeClean);
+      if (
+        link &&
+        link.user_id !== buyerId &&
+        link.store_owner_id !== link.user_id &&
+        link.affiliate_enabled &&
+        Number(link.affiliate_commission_pct || 0) > 0 &&
+        ids.includes(link.product_id)
+      ) {
+        resolvedAffiliate = link;
+      } else {
+        throw new ServiceError(
+          400,
+          'Kode affiliate tidak valid atau produk tidak mengaktifkan affiliate',
+          'INVALID_AFFILIATE_CODE'
+        );
+      }
+    }
+
     const createdOrders = [];
     for (let i = 0; i < products.length; i += 1) {
       const prod = products[i];
       const orderId = `ord_${Date.now()}_${i}`;
+      const isAffiliateTarget =
+        resolvedAffiliate && resolvedAffiliate.product_id === prod.id;
+      const affiliateCommission = isAffiliateTarget
+        ? Math.round(
+            Number(prod.price) *
+              (Number(prod.affiliate_commission_pct || 0) / 100)
+          )
+        : 0;
       const order = await orderRepository.createOrder({
         id: orderId,
         buyerId,
@@ -239,6 +320,8 @@ export const orderService = {
         vaNumber: gatewayRes.vaNumber,
         qrisString: gatewayRes.qrisString,
         qrImageUrl: gatewayRes.qrImageUrl,
+        affiliateUserId: isAffiliateTarget ? resolvedAffiliate.user_id : null,
+        affiliateCommissionAmount: affiliateCommission,
       });
       createdOrders.push(order);
     }

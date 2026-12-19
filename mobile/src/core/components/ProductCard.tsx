@@ -9,6 +9,7 @@ interface ProductCardProps {
   title: string;
   storeName: string;
   price: number;
+  originalPrice?: number | null;
   fileFormat: string;
   imageUrl?: string;
   soldCount?: number;
@@ -22,6 +23,7 @@ export function ProductCard({
   title,
   storeName,
   price,
+  originalPrice = null,
   fileFormat,
   imageUrl,
   soldCount = 0,
@@ -75,9 +77,23 @@ export function ProductCard({
         ) : null}
 
         <View style={styles.footerRow}>
-          <Text style={styles.price} numberOfLines={1}>
-            {formatRupiah(price)}
-          </Text>
+          <View style={styles.priceStack}>
+            {originalPrice && originalPrice > price ? (
+              <View style={styles.strikeRow}>
+                <Text style={styles.strikePrice} numberOfLines={1}>
+                  {formatRupiah(originalPrice)}
+                </Text>
+                <View style={styles.discountBadge}>
+                  <Text style={styles.discountBadgeText}>
+                    -{Math.round(((originalPrice - price) / originalPrice) * 100)}%
+                  </Text>
+                </View>
+              </View>
+            ) : null}
+            <Text style={styles.price} numberOfLines={1}>
+              {formatRupiah(price)}
+            </Text>
+          </View>
           <Pressable
             onPress={(e) => {
               if (onPressAdd) {
@@ -178,7 +194,31 @@ const styles = StyleSheet.create({
     ...Typography.headingMedium,
     fontSize: 14,
     color: Colors.textPrimary,
+  },
+  priceStack: {
     flex: 1,
+    gap: 1,
+  },
+  strikeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  strikePrice: {
+    fontSize: 10.5,
+    color: Colors.textSecondary,
+    textDecorationLine: 'line-through',
+  },
+  discountBadge: {
+    backgroundColor: Colors.errorSurface,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 4,
+  },
+  discountBadgeText: {
+    fontSize: 9.5,
+    fontWeight: '800',
+    color: Colors.error,
   },
   addCircle: {
     width: 32,

@@ -52,6 +52,22 @@ async function verifyGoogleIdToken(idToken) {
   };
 }
 
+async function verifyGoogleAccessToken(accessToken) {
+  const res = await fetch('https://www.googleapis.com/oauth2/v3/userinfo', {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) {
+    throw new ServiceError(401, 'Access token Google tidak valid', 'INVALID_GOOGLE_TOKEN');
+  }
+  const info = await res.json();
+  return {
+    email: String(info.email || '').toLowerCase(),
+    name: String(info.name || info.email?.split('@')[0] || 'Pengguna'),
+    sub: String(info.sub || ''),
+    picture: info.picture ? String(info.picture) : null,
+  };
+}
+
 export const authService = {
   async loginWithPassword(emailInput, passwordInput) {
     const email = String(emailInput || '').trim().toLowerCase();
@@ -98,7 +114,12 @@ export const authService = {
     return formatSession(user);
   },
 
-  async loginWithGoogle({ email: rawEmail, name: rawName, id_token: idToken }) {
+  async loginWithGoogle({
+    email: rawEmail,
+    name: rawName,
+    id_token: idToken,
+    access_token: accessToken,
+  }) {
     let email = String(rawEmail || 'rafi.buyer@gmail.com').trim().toLowerCase();
     let name = String(rawName || email.split('@')[0]).trim();
     let googleId = `google-oauth-${Date.now()}`;
@@ -106,6 +127,12 @@ export const authService = {
 
     if (idToken) {
       const verified = await verifyGoogleIdToken(idToken);
+      email = verified.email;
+      name = verified.name;
+      googleId = verified.sub || googleId;
+      if (verified.picture) avatarUrl = verified.picture;
+    } else if (accessToken) {
+      const verified = await verifyGoogleAccessToken(accessToken);
       email = verified.email;
       name = verified.name;
       googleId = verified.sub || googleId;

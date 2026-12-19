@@ -22,8 +22,9 @@ export const storeRepository = {
       ? 'WHERE p.store_id = $1 AND p.is_active = TRUE'
       : 'WHERE p.store_id = $1';
     const result = await dbQuery(
-      `SELECT p.id, p.store_id, p.category_id, p.title, p.description, p.price, p.file_format,
-              p.file_size_mb, p.file_key, p.preview_urls, p.is_active, p.created_at,
+      `SELECT p.id, p.store_id, p.category_id, p.title, p.description, p.price, p.original_price, p.file_format,
+              p.file_size_mb, p.file_key, p.preview_urls, p.is_active,
+              p.affiliate_enabled, p.affiliate_commission_pct, p.created_at,
               (SELECT COUNT(*)::int FROM orders o WHERE o.product_id = p.id AND o.status = 'PAID') AS sold_count,
               (SELECT ROUND(AVG(pr.rating)::numeric, 1)::float FROM product_reviews pr WHERE pr.product_id = p.id) AS rating_avg,
               (SELECT COUNT(*)::int FROM product_reviews pr WHERE pr.product_id = p.id) AS review_count

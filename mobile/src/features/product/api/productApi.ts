@@ -15,6 +15,7 @@ export interface CreateProductPayload {
   title: string;
   description: string;
   price: number;
+  original_price?: number | null;
   category_id: string;
   file_format: string;
   file_size_mb?: number;
@@ -23,6 +24,8 @@ export interface CreateProductPayload {
   file_mime?: string;
   preview_base64?: string;
   preview_base64_list?: string[];
+  affiliate_enabled?: boolean;
+  affiliate_commission_pct?: number;
 }
 
 export interface PresignUploadResponse {
@@ -48,8 +51,11 @@ export interface UpdateProductPayload {
   title?: string;
   description?: string;
   price?: number;
+  original_price?: number | null;
   category_id?: string;
   is_active?: boolean;
+  affiliate_enabled?: boolean;
+  affiliate_commission_pct?: number;
 }
 
 export const productApi = {

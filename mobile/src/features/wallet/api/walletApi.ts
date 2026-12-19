@@ -6,6 +6,8 @@ export interface WalletTransaction {
   store_id: string;
   type: 'CREDIT' | 'WITHDRAW' | string;
   amount: number;
+  fee_amount?: number;
+  net_amount?: number;
   description: string;
   status: string;
   created_at: string;
@@ -15,6 +17,7 @@ export interface WalletSummary {
   balance: number;
   bank_info: BankInfo;
   min_withdraw: number;
+  withdraw_fee_percent?: number;
   transactions: WalletTransaction[];
 }
 

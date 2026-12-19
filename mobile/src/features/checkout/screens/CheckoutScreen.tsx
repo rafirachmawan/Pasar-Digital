@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,6 +20,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/them
 import { formatRupiah } from '../../../core/utils/formatters';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
 import { useCartStore } from '../../cart/hooks/useCartStore';
+import { affiliateApi } from '../../affiliate/api/affiliateApi';
 import { ProductItem } from '../../home/api/homeTypes';
 import { OrderModel, checkoutApi } from '../api/checkoutApi';
 
@@ -52,6 +54,15 @@ export function CheckoutScreen({ route, navigation }: Props) {
   });
   const [paymentMethod, setPaymentMethod] = useState<'QRIS' | 'VA'>('QRIS');
   const [bankCode, setBankCode] = useState<'bca' | 'bni' | 'bri'>('bca');
+  const [affiliateCode, setAffiliateCode] = useState('');
+  const [affiliateApplied, setAffiliateApplied] = useState<{
+    code: string;
+    product_title: string;
+    affiliate_name: string;
+    commission_pct: number;
+  } | null>(null);
+  const [affiliateError, setAffiliateError] = useState<string | null>(null);
+  const [isValidatingAff, setIsValidatingAff] = useState(false);
   const [createdOrders, setCreatedOrders] = useState<OrderModel[]>([]);
   const [checkoutGroupId, setCheckoutGroupId] = useState<string | null>(null);
   const [isMidtransLive, setIsMidtransLive] = useState(false);
@@ -198,6 +209,31 @@ export function CheckoutScreen({ route, navigation }: Props) {
     return () => clearInterval(timer);
   }, [currentStep, checkoutGroupId, primaryOrder?.status, handleCheckStatus]);
 
+  const handleValidateAffiliate = async () => {
+    const clean = affiliateCode.trim().toUpperCase();
+    if (!clean) {
+      setAffiliateApplied(null);
+      setAffiliateError(null);
+      return;
+    }
+    setIsValidatingAff(true);
+    setAffiliateError(null);
+    try {
+      const info = await affiliateApi.validateCode(
+        clean,
+        checkoutProducts.map((p) => p.id)
+      );
+      setAffiliateApplied(info);
+    } catch (err) {
+      setAffiliateApplied(null);
+      setAffiliateError(
+        err instanceof Error ? err.message : 'Kode affiliate tidak valid'
+      );
+    } finally {
+      setIsValidatingAff(false);
+    }
+  };
+
   const handleCreateOrder = async () => {
     if (checkoutProducts.length === 0) return;
     setError(null);
@@ -207,6 +243,7 @@ export function CheckoutScreen({ route, navigation }: Props) {
         product_ids: checkoutProducts.map((p) => p.id),
         payment_method: paymentMethod,
         bank_code: paymentMethod === 'VA' ? bankCode : undefined,
+        affiliate_code: affiliateApplied?.code,
       });
       setCreatedOrders(res.orders);
       setCheckoutGroupId(res.checkout_group_id);
@@ -452,6 +489,42 @@ export function CheckoutScreen({ route, navigation }: Props) {
                   <Text style={styles.totalLabel}>Total Pembayaran</Text>
                   <Text style={styles.price}>{formatRupiah(totalAmount)}</Text>
                 </View>
+
+                {!primaryOrder ? (
+                  <View style={styles.affInputWrap}>
+                    <Text style={styles.feeLabel}>Kode Affiliate (Opsional)</Text>
+                    <View style={styles.affInputRow}>
+                      <TextInput
+                        value={affiliateCode}
+                        onChangeText={(t) => {
+                          setAffiliateCode(t.toUpperCase());
+                          if (affiliateApplied) setAffiliateApplied(null);
+                          if (affiliateError) setAffiliateError(null);
+                        }}
+                        placeholder="Contoh: AFF-A1B2C3"
+                        placeholderTextColor={Colors.textSecondary}
+                        autoCapitalize="characters"
+                        style={styles.affInput}
+                      />
+                      <Pressable
+                        onPress={() => void handleValidateAffiliate()}
+                        disabled={isValidatingAff}
+                        style={styles.affApplyBtn}
+                      >
+                        <Text style={styles.affApplyText}>
+                          {isValidatingAff ? '...' : 'Terapkan'}
+                        </Text>
+                      </Pressable>
+                    </View>
+                    {affiliateApplied ? (
+                      <Text style={styles.affSuccessText}>
+                        Kode valid • Mendukung {affiliateApplied.affiliate_name} ({affiliateApplied.commission_pct}%)
+                      </Text>
+                    ) : affiliateError ? (
+                      <Text style={styles.affErrorText}>{affiliateError}</Text>
+                    ) : null}
+                  </View>
+                ) : null}
               </View>
 
               {!primaryOrder ? (
@@ -1209,5 +1282,53 @@ const styles = StyleSheet.create({
   modalBtnWrap: {
     width: '100%',
     marginTop: Spacing.lg,
+  },
+  affInputWrap: {
+    marginTop: Spacing.xs,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+    gap: 6,
+  },
+  affInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  affInput: {
+    flex: 1,
+    height: 40,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    backgroundColor: Colors.background,
+    ...Typography.body,
+    fontSize: 13,
+  },
+  affApplyBtn: {
+    height: 40,
+    paddingHorizontal: 14,
+    borderRadius: 10,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  affApplyText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  affSuccessText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.success,
+  },
+  affErrorText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.error,
   },
 });

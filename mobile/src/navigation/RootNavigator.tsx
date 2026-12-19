@@ -9,6 +9,7 @@ import {
   AppVersionInfo,
   appVersionApi,
 } from '../features/app_version/api/appVersionApi';
+import { AffiliateScreen } from '../features/affiliate/screens/AffiliateScreen';
 import { AppUpdateModal } from '../features/app_version/components/AppUpdateModal';
 import { useAuthStore } from '../features/auth/hooks/useAuthStore';
 import { useCartStore } from '../features/cart/hooks/useCartStore';
@@ -69,6 +70,7 @@ export type RootStackParamList = {
     };
   };
   CsChat: undefined;
+  Affiliate: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -258,6 +260,11 @@ export function RootNavigator() {
             name="CsChat"
             component={CsChatScreen}
             options={{ title: 'CS Digimart' }}
+          />
+          <Stack.Screen
+            name="Affiliate"
+            component={AffiliateScreen}
+            options={{ title: 'Program Affiliate' }}
           />
           <Stack.Screen
             name="ChatRoom"

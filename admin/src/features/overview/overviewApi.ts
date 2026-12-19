@@ -35,6 +35,9 @@ export interface AdminOverview {
   active_products: number;
   pending_withdraw_count: number;
   pending_withdraw_amount: number;
+  app_balance: number;
+  pending_app_fee: number;
+  withdraw_fee_percent: number;
   total_paid_orders: number;
   total_gmv: number;
   active_priority_banners: number;

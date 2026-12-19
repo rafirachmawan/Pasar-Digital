@@ -15,7 +15,7 @@ export function WelcomeScreen({ onPressSignIn }: WelcomeScreenProps) {
   return (
     <View style={styles.bg}>
       <Image
-        source={require('../../../../assets/1.jpeg')}
+        source={require('../../../../assets/1baru.jpeg')}
         style={styles.bgImage}
         resizeMode="cover"
       />

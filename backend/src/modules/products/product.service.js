@@ -28,11 +28,14 @@ export const productService = {
       title: row.title,
       description: row.description,
       price: row.price,
+      original_price: row.original_price ? Number(row.original_price) : null,
       file_format: row.file_format,
       file_size_mb: row.file_size_mb,
       file_key: row.file_key,
       preview_urls: row.preview_urls,
       is_active: row.is_active,
+      affiliate_enabled: Boolean(row.affiliate_enabled),
+      affiliate_commission_pct: Number(row.affiliate_commission_pct || 0),
       created_at: row.created_at,
       sold_count: row.sold_count ?? 0,
       rating_avg: row.rating_avg ?? null,
@@ -98,6 +101,7 @@ export const productService = {
       title,
       description,
       price,
+      original_price,
       category_id,
       file_format,
       file_size_mb,
@@ -106,6 +110,8 @@ export const productService = {
       file_mime,
       preview_base64,
       preview_base64_list,
+      affiliate_enabled,
+      affiliate_commission_pct,
     } = body;
 
     if (!title || !price || !category_id || !file_format) {
@@ -188,17 +194,28 @@ export const productService = {
           )
         : [`https://picsum.photos/seed/${id}/800/600`];
 
+    const numericPrice = Number(price);
+    const numericOriginal =
+      original_price !== undefined && original_price !== null && Number(original_price) > numericPrice
+        ? Number(original_price)
+        : null;
+
     const created = await productRepository.create({
       id,
       storeId: store.id,
       categoryId: category_id,
       title: String(title).trim(),
       description: String(description || '').trim(),
-      price: Number(price),
+      price: numericPrice,
+      originalPrice: numericOriginal,
       fileFormat: formatUpper,
       fileSizeMb: calculatedSizeMb,
       fileKey,
       previewUrls,
+      affiliateEnabled: Boolean(affiliate_enabled),
+      affiliateCommissionPct: affiliate_enabled
+        ? Math.min(Math.max(Math.round(Number(affiliate_commission_pct || 0)), 1), 50)
+        : 0,
     });
 
     storeRepository
@@ -233,15 +250,36 @@ export const productService = {
       throw new ServiceError(403, 'Anda belum memiliki toko', 'STORE_REQUIRED');
     }
 
+    const nextPrice = body?.price !== undefined ? Number(body.price) : null;
+    const hasOriginalPrice = body?.original_price !== undefined;
+    const nextOriginalPrice = hasOriginalPrice
+      ? body.original_price !== null && Number(body.original_price) > 0
+        ? Number(body.original_price)
+        : null
+      : null;
+
     const updated = await productRepository.updateByIdAndStore(productId, store.id, {
       title: body?.title !== undefined ? String(body.title).trim() : null,
       description:
         body?.description !== undefined ? String(body.description).trim() : null,
-      price: body?.price !== undefined ? Number(body.price) : null,
+      price: nextPrice,
+      hasOriginalPrice,
+      originalPrice:
+        nextOriginalPrice !== null && nextPrice !== null && nextOriginalPrice <= nextPrice
+          ? null
+          : nextOriginalPrice,
       categoryId:
         body?.category_id !== undefined ? String(body.category_id) : null,
       isActive:
         body?.is_active !== undefined ? Boolean(body.is_active) : null,
+      affiliateEnabled:
+        body?.affiliate_enabled !== undefined
+          ? Boolean(body.affiliate_enabled)
+          : null,
+      affiliateCommissionPct:
+        body?.affiliate_commission_pct !== undefined
+          ? Math.min(Math.max(Math.round(Number(body.affiliate_commission_pct || 0)), 0), 50)
+          : null,
     });
 
     if (!updated) {

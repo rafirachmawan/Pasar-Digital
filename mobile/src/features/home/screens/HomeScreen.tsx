@@ -477,6 +477,7 @@ export function HomeScreen() {
                 title={item.title}
                 storeName={item.store_name}
                 price={item.price}
+                originalPrice={item.original_price}
                 fileFormat={item.file_format}
                 imageUrl={item.preview_urls[0]}
                 soldCount={item.sold_count}

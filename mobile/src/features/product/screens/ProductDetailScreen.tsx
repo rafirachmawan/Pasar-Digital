@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Image,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
@@ -20,6 +22,7 @@ import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/them
 import { formatRupiah, formatShortDate } from '../../../core/utils/formatters';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
 import { useAuthStore } from '../../auth/hooks/useAuthStore';
+import { affiliateApi } from '../../affiliate/api/affiliateApi';
 import { useCartStore } from '../../cart/hooks/useCartStore';
 import { libraryApi } from '../../library/api/libraryApi';
 import { useWishlistStore } from '../../wishlist/hooks/useWishlistStore';
@@ -42,6 +45,8 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const [reviewComment, setReviewComment] = useState('');
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [isOwned, setIsOwned] = useState(false);
+  const [myAffiliateCode, setMyAffiliateCode] = useState<string | null>(null);
+  const [isJoiningAffiliate, setIsJoiningAffiliate] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -57,6 +62,14 @@ export function ProductDetailScreen({ route, navigation }: Props) {
       setProduct(data);
       setReviews(reviewList);
       setIsOwned(entitlements.some((e) => e.product_id === data.id));
+      if (user && data.affiliate_enabled) {
+        affiliateApi
+          .getMyLink(data.id)
+          .then((res) => setMyAffiliateCode(res.link?.code ?? null))
+          .catch(() => {});
+      } else {
+        setMyAffiliateCode(null);
+      }
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Gagal memuat detail produk'
@@ -201,9 +214,42 @@ export function ProductDetailScreen({ route, navigation }: Props) {
           {/* Price & Title Card */}
           <View style={styles.infoCard}>
             <View style={styles.priceRow}>
-              <Text style={styles.priceValue}>
-                {formatRupiah(product.price)}
-              </Text>
+              <View style={{ gap: 2 }}>
+                {product.original_price && product.original_price > product.price ? (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text
+                      style={{
+                        fontSize: 13,
+                        color: Colors.textSecondary,
+                        textDecorationLine: 'line-through',
+                      }}
+                    >
+                      {formatRupiah(product.original_price)}
+                    </Text>
+                    <View
+                      style={{
+                        backgroundColor: Colors.errorSurface,
+                        paddingHorizontal: 6,
+                        paddingVertical: 2,
+                        borderRadius: 6,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '800',
+                          color: Colors.error,
+                        }}
+                      >
+                        -{Math.round(((product.original_price - product.price) / product.original_price) * 100)}%
+                      </Text>
+                    </View>
+                  </View>
+                ) : null}
+                <Text style={styles.priceValue}>
+                  {formatRupiah(product.price)}
+                </Text>
+              </View>
               <View style={styles.trustPill}>
                 <Ionicons
                   name="shield-checkmark"
@@ -274,6 +320,107 @@ export function ProductDetailScreen({ route, navigation }: Props) {
               color={Colors.textSecondary}
             />
           </Pressable>
+
+          {/* Program Affiliate Card (hanya tampil jika pemilik mengaktifkan affiliate) */}
+          {product.affiliate_enabled &&
+          Number(product.affiliate_commission_pct || 0) > 0 &&
+          !isOwnProduct ? (
+            <View style={styles.affiliateCard}>
+              <View style={styles.affiliateHeader}>
+                <View style={styles.affiliateIconWrap}>
+                  <Ionicons
+                    name="megaphone"
+                    size={18}
+                    color={Colors.success}
+                  />
+                </View>
+                <View style={styles.storeInfo}>
+                  <Text style={styles.affiliateTitle}>
+                    Program Affiliate Aktif • Komisi{' '}
+                    {product.affiliate_commission_pct}%
+                  </Text>
+                  <Text style={styles.affiliateSub}>
+                    Dapatkan{' '}
+                    {formatRupiah(
+                      Math.round(
+                        product.price *
+                          (Number(product.affiliate_commission_pct || 0) / 100)
+                      )
+                    )}{' '}
+                    setiap penjualan memakai kode Anda
+                  </Text>
+                </View>
+              </View>
+
+              {myAffiliateCode ? (
+                <View style={styles.affiliateCodeRow}>
+                  <View>
+                    <Text style={styles.affiliateCodeLabel}>
+                      Kode Affiliate Anda
+                    </Text>
+                    <Text style={styles.affiliateCodeValue} selectable>
+                      {myAffiliateCode}
+                    </Text>
+                  </View>
+                  <Pressable
+                    onPress={() =>
+                      Share.share({
+                        message: `Cek produk "${product.title}" di Digimart! Gunakan kode affiliate saya saat checkout: ${myAffiliateCode}`,
+                      }).catch(() => {})
+                    }
+                    style={styles.affiliateActionBtn}
+                  >
+                    <Ionicons
+                      name="share-social-outline"
+                      size={15}
+                      color="#FFFFFF"
+                    />
+                    <Text style={styles.affiliateActionText}>Bagikan</Text>
+                  </Pressable>
+                </View>
+              ) : (
+                <Pressable
+                  disabled={isJoiningAffiliate}
+                  onPress={async () => {
+                    if (!user) {
+                      navigation.navigate('Login');
+                      return;
+                    }
+                    setIsJoiningAffiliate(true);
+                    try {
+                      const created = await affiliateApi.joinProduct(product.id);
+                      setMyAffiliateCode(created.code);
+                    } catch (err) {
+                      Alert.alert(
+                        'Gagal Bergabung',
+                        err instanceof Error
+                          ? err.message
+                          : 'Tidak dapat mengaktifkan affiliate'
+                      );
+                    } finally {
+                      setIsJoiningAffiliate(false);
+                    }
+                  }}
+                  style={styles.affiliateJoinBtn}
+                >
+                  {isJoiningAffiliate ? (
+                    <ActivityIndicator size="small" color="#FFFFFF" />
+                  ) : (
+                    <>
+                      <Ionicons
+                        name="sparkles-outline"
+                        size={16}
+                        color="#FFFFFF"
+                      />
+                      <Text style={styles.affiliateActionText}>
+                        Promosikan Produk Ini
+                      </Text>
+                    </>
+                  )}
+                </Pressable>
+              )}
+            </View>
+          ) : null}
 
           {/* Spec Grid Card */}
           <View style={styles.specCard}>
@@ -682,6 +829,78 @@ const styles = StyleSheet.create({
   storeLogoImg: {
     width: '100%',
     height: '100%',
+  },
+  affiliateCard: {
+    backgroundColor: Colors.successSurface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#BBF7D0',
+    padding: Spacing.md,
+    gap: Spacing.sm,
+  },
+  affiliateHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+  },
+  affiliateIconWrap: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  affiliateTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#166534',
+  },
+  affiliateSub: {
+    fontSize: 11.5,
+    color: '#15803D',
+  },
+  affiliateCodeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 12,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 8,
+  },
+  affiliateCodeLabel: {
+    fontSize: 10,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  affiliateCodeValue: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#166534',
+  },
+  affiliateActionBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#16A34A',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: Radius.pill,
+  },
+  affiliateJoinBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#16A34A',
+    paddingVertical: 10,
+    borderRadius: 12,
+  },
+  affiliateActionText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   storeInfo: {
     flex: 1,

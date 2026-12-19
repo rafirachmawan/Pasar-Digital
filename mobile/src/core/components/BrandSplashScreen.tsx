@@ -100,7 +100,7 @@ export function BrandSplashScreen({
           />
           <View style={styles.logoCard}>
             <Image
-              source={require('../../../assets/logo.jpeg')}
+              source={require('../../../assets/logo2.jpeg')}
               style={styles.logoImage}
               resizeMode="cover"
             />

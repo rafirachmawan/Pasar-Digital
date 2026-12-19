@@ -431,6 +431,35 @@ export function ProfileScreen() {
                 color={Colors.textSecondary}
               />
             </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              onPress={() => navigation.navigate('Affiliate')}
+              style={({ pressed }) => [
+                styles.menuRow,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.menuIconBox}>
+                <Ionicons
+                  name="megaphone-outline"
+                  size={19}
+                  color={Colors.primary}
+                />
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Program Affiliate</Text>
+                <Text style={styles.menuSub}>
+                  Bagikan kode produk & dapatkan komisi otomatis
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
           </View>
 
           {/* Keluar */}

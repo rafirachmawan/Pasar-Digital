@@ -213,3 +213,89 @@ export async function checkMidtransStatus(orderId) {
   if (!res.ok) return null;
   return res.json();
 }
+
+function getIrisBaseUrl() {
+  return process.env.MIDTRANS_IS_PRODUCTION === 'true'
+    ? 'https://app.midtrans.com/iris/api/v1'
+    : 'https://app.sandbox.midtrans.com/iris/api/v1';
+}
+
+function getIrisApiKey() {
+  return String(process.env.MIDTRANS_IRIS_API_KEY || '').trim();
+}
+
+export function isMidtransIrisConfigured() {
+  return Boolean(getIrisApiKey());
+}
+
+/**
+ * Mengirim pencairan dana (payout) via Midtrans Iris API jika MIDTRANS_IRIS_API_KEY tersedia.
+ * Jika belum dikonfigurasi, otomatis berjalan dalam mode simulasi Midtrans Sandbox.
+ */
+export async function createMidtransIrisPayout({
+  id,
+  amount,
+  bankName,
+  accountNumber,
+  accountHolder,
+  notes,
+}) {
+  const irisKey = getIrisApiKey();
+  const normalizedBank = String(bankName || 'bca').trim().toLowerCase();
+
+  if (!irisKey) {
+    return {
+      gatewayProvider:
+        process.env.MIDTRANS_IS_PRODUCTION === 'true'
+          ? 'MIDTRANS_PAYOUT_SIM'
+          : 'MIDTRANS_SANDBOX_SIM',
+      gatewayReference: `IRIS-SIM-${id.toUpperCase()}`,
+      status: 'COMPLETED',
+      rawResponse: {
+        mode: 'SANDBOX_SIMULATION',
+        note: 'MIDTRANS_IRIS_API_KEY belum diisi di backend/.env; pencairan dicatat dalam mode simulasi Midtrans.',
+        bank: normalizedBank,
+        amount: Math.round(amount),
+      },
+    };
+  }
+
+  const authHeader = `Basic ${Buffer.from(`${irisKey}:`).toString('base64')}`;
+  const res = await fetch(`${getIrisBaseUrl()}/payouts`, {
+    method: 'POST',
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+      Authorization: authHeader,
+    },
+    body: JSON.stringify({
+      payouts: [
+        {
+          beneficiary_name: String(accountHolder).trim(),
+          beneficiary_account: String(accountNumber).trim(),
+          beneficiary_bank: normalizedBank,
+          beneficiary_email: process.env.MIDTRANS_IRIS_EMAIL || 'admin@digimart.id',
+          amount: String(Math.round(amount)),
+          notes: String(notes || `Penarikan Saldo Aplikasi ${id}`).slice(0, 100),
+        },
+      ],
+    }),
+  });
+
+  const data = await res.json();
+  const payout = Array.isArray(data?.payouts) ? data.payouts[0] : null;
+  if (!res.ok || !payout?.reference_no) {
+    const errMsg =
+      (Array.isArray(data?.errors) && data.errors[0]) ||
+      data?.error_message ||
+      'Gagal membuat payout di Midtrans Iris';
+    throw new Error(errMsg);
+  }
+
+  return {
+    gatewayProvider: 'MIDTRANS_IRIS',
+    gatewayReference: payout.reference_no,
+    status: payout.status === 'completed' ? 'COMPLETED' : 'QUEUED',
+    rawResponse: data,
+  };
+}

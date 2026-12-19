@@ -21,10 +21,13 @@ export interface ProductItem {
   title: string;
   description: string;
   price: number;
+  original_price?: number | null;
   file_format: string;
   file_size_mb: number;
   preview_urls: string[];
   is_active?: boolean;
+  affiliate_enabled?: boolean;
+  affiliate_commission_pct?: number;
   sold_count?: number;
   rating_avg?: number | null;
   review_count?: number;

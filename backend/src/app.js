@@ -1,5 +1,6 @@
 import { Router } from './core/router.js';
 import { sendSuccess } from './core/response.js';
+import { registerAffiliateRoutes } from './modules/affiliate/affiliate.routes.js';
 import { registerAppVersionRoutes } from './modules/app_versions/app_version.routes.js';
 import { registerAuthRoutes } from './modules/auth/auth.routes.js';
 import { registerHomeRoutes } from './modules/home/home.routes.js';
@@ -31,6 +32,7 @@ export function createRouter() {
     sendSuccess(res, 200, 'Digimart API aktif', { status: 'OK' });
   });
 
+  registerAffiliateRoutes(router);
   registerAppVersionRoutes(router);
   registerAuthRoutes(router);
   registerHomeRoutes(router);

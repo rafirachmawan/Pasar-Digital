@@ -1,4 +1,8 @@
 import { signJwt } from '../../core/auth_middleware.js';
+import {
+  createMidtransIrisPayout,
+  isMidtransIrisConfigured,
+} from '../../core/midtrans.js';
 import { hashPassword } from '../../core/password.js';
 import { uploadObject } from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
@@ -112,11 +116,18 @@ export const adminService = {
     }
     const storeOwner = await adminRepository.findStoreOwnerByStoreId(updated.store_id);
     if (storeOwner?.user_id) {
+      const feeAmount = Number(updated.fee_amount || 0);
+      const netAmount =
+        feeAmount > 0 ? Number(updated.net_amount || 0) : Number(updated.amount);
+      const detail =
+        feeAmount > 0
+          ? `Nominal Rp${Number(updated.amount).toLocaleString('id-ID')} (fee aplikasi 3% Rp${feeAmount.toLocaleString('id-ID')}, ditransfer bersih Rp${netAmount.toLocaleString('id-ID')})`
+          : `Penarikan saldo Rp${Number(updated.amount).toLocaleString('id-ID')}`;
       await notificationRepository
         .create({
           userId: storeOwner.user_id,
           title: 'Penarikan Dana Disetujui',
-          body: `Penarikan saldo Rp${Number(updated.amount).toLocaleString('id-ID')} untuk ${storeOwner.name} telah ditransfer (Ref: ${proof}).`,
+          body: `${detail} untuk ${storeOwner.name} telah ditransfer (Ref: ${proof}).`,
           type: 'WALLET',
         })
         .catch(() => {});
@@ -312,5 +323,84 @@ export const adminService = {
     }
 
     return dispute;
+  },
+
+  async getAppWallet() {
+    const summary = await adminRepository.getAppWalletSummary();
+    return {
+      ...summary,
+      iris_configured: isMidtransIrisConfigured(),
+      gateway_mode: isMidtransIrisConfigured()
+        ? process.env.MIDTRANS_IS_PRODUCTION === 'true'
+          ? 'MIDTRANS_IRIS_PRODUCTION'
+          : 'MIDTRANS_IRIS_SANDBOX'
+        : 'MIDTRANS_SANDBOX_SIM',
+    };
+  },
+
+  async withdrawAppBalance(body) {
+    const amount = Math.round(Number(body?.amount || 0));
+    const bankName = String(body?.bank_name || '').trim();
+    const accountNumber = String(body?.account_number || '').trim();
+    const accountHolder = String(body?.account_holder || '').trim();
+    const notes = String(body?.notes || '').trim();
+
+    if (!Number.isFinite(amount) || amount <= 0) {
+      throw new ServiceError(400, 'Nominal penarikan tidak valid', 'VALIDATION_ERROR');
+    }
+    if (!bankName || !accountNumber || !accountHolder) {
+      throw new ServiceError(
+        400,
+        'Bank tujuan, nomor rekening, dan nama pemilik wajib diisi',
+        'VALIDATION_ERROR'
+      );
+    }
+
+    const summary = await adminRepository.getAppWalletSummary();
+    if (amount > summary.available_balance) {
+      throw new ServiceError(
+        400,
+        `Saldo aplikasi tidak mencukupi (tersedia Rp${summary.available_balance.toLocaleString('id-ID')})`,
+        'INSUFFICIENT_APP_BALANCE'
+      );
+    }
+
+    const id = `awd_${Date.now()}`;
+    let payoutRes;
+    try {
+      payoutRes = await createMidtransIrisPayout({
+        id,
+        amount,
+        bankName,
+        accountNumber,
+        accountHolder,
+        notes: notes || `Penarikan Saldo Aplikasi Digimart (${id})`,
+      });
+    } catch (err) {
+      throw new ServiceError(
+        502,
+        err instanceof Error ? err.message : 'Gagal menghubungi Midtrans Iris Payout',
+        'PAYOUT_GATEWAY_ERROR'
+      );
+    }
+
+    const created = await adminRepository.createAppWithdraw({
+      id,
+      amount,
+      bankName: bankName.toUpperCase(),
+      accountNumber,
+      accountHolder,
+      notes,
+      status: payoutRes.status,
+      gatewayProvider: payoutRes.gatewayProvider,
+      gatewayReference: payoutRes.gatewayReference,
+      gatewayResponse: payoutRes.rawResponse,
+    });
+
+    const nextSummary = await this.getAppWallet();
+    return {
+      withdraw: created,
+      wallet: nextSummary,
+    };
   },
 };

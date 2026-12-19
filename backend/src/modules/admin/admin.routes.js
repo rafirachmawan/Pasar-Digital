@@ -234,4 +234,23 @@ export function registerAdminRoutes(router) {
       handleErr(res, err);
     }
   });
+
+  // --- Saldo Aplikasi & Tarik via Midtrans Iris ---
+  router.get('/api/admin/app-wallet', async ({ req, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    const wallet = await adminService.getAppWallet();
+    sendSuccess(res, 200, 'Ringkasan saldo aplikasi berhasil diambil', wallet);
+  });
+
+  router.post('/api/admin/app-wallet/withdraw', async ({ req, body, res }) => {
+    const admin = await requireAdmin(req, res);
+    if (!admin) return;
+    try {
+      const result = await adminService.withdrawAppBalance(body);
+      sendSuccess(res, 201, 'Penarikan saldo aplikasi berhasil diproses', result);
+    } catch (err) {
+      handleErr(res, err);
+    }
+  });
 }

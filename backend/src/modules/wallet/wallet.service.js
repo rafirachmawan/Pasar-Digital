@@ -1,6 +1,8 @@
 import { ServiceError } from '../auth/auth.service.js';
 import { walletRepository } from './wallet.repository.js';
 
+const WITHDRAW_FEE_PERCENT = 3;
+
 export const walletService = {
   async getWallet(userId) {
     const store = await walletRepository.findStoreWalletByUserId(userId);
@@ -13,6 +15,7 @@ export const walletService = {
       balance: store.balance,
       bank_info: store.bank_info,
       min_withdraw: 50000,
+      withdraw_fee_percent: WITHDRAW_FEE_PERCENT,
       transactions,
     };
   },
@@ -27,7 +30,11 @@ export const walletService = {
       );
     }
 
-    const result = await walletRepository.requestWithdrawAtomic(userId, amount);
+    const result = await walletRepository.requestWithdrawAtomic(
+      userId,
+      amount,
+      WITHDRAW_FEE_PERCENT
+    );
     if (result.noStore) {
       throw new ServiceError(404, 'Anda belum memiliki toko', 'STORE_NOT_FOUND');
     }

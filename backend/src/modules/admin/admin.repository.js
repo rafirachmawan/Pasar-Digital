@@ -15,6 +15,7 @@ export const adminRepository = {
       stores,
       products,
       pendingWd,
+      appFees,
       orders,
       activeBanners,
       categoryBreakdown,
@@ -30,6 +31,15 @@ export const adminRepository = {
       ),
       dbQuery(
         "SELECT COUNT(*)::int AS cnt, COALESCE(SUM(amount), 0)::bigint AS total_amount FROM wallet_transactions WHERE type = 'WITHDRAW' AND status = 'PENDING_WITHDRAW'"
+      ),
+      dbQuery(
+        `SELECT
+           (SELECT COALESCE(SUM(fee_amount) FILTER (WHERE status = 'COMPLETED'), 0)::bigint
+            FROM wallet_transactions WHERE type = 'WITHDRAW') AS total_fees_collected,
+           (SELECT COALESCE(SUM(fee_amount) FILTER (WHERE status = 'PENDING_WITHDRAW'), 0)::bigint
+            FROM wallet_transactions WHERE type = 'WITHDRAW') AS pending_app_fee,
+           (SELECT COALESCE(SUM(amount), 0)::bigint
+            FROM app_withdraws WHERE status IN ('COMPLETED', 'QUEUED', 'PROCESSING')) AS total_app_withdrawn`
       ),
       dbQuery(
         "SELECT COUNT(*)::int AS cnt, COALESCE(SUM(amount), 0)::bigint AS gmv FROM orders WHERE status = 'PAID'"
@@ -76,6 +86,15 @@ export const adminRepository = {
       active_products: products.rows[0].active,
       pending_withdraw_count: pendingWd.rows[0].cnt,
       pending_withdraw_amount: Number(pendingWd.rows[0].total_amount),
+      app_balance: Math.max(
+        0,
+        Number(appFees.rows[0].total_fees_collected) -
+          Number(appFees.rows[0].total_app_withdrawn)
+      ),
+      total_fees_collected: Number(appFees.rows[0].total_fees_collected),
+      total_app_withdrawn: Number(appFees.rows[0].total_app_withdrawn),
+      pending_app_fee: Number(appFees.rows[0].pending_app_fee),
+      withdraw_fee_percent: 3,
       total_paid_orders: orders.rows[0].cnt,
       total_gmv: Number(orders.rows[0].gmv),
       active_priority_banners: activeBanners.rows[0].cnt,
@@ -181,7 +200,8 @@ export const adminRepository = {
   async findAllWithdraws() {
     const result = await dbQuery(
       `SELECT wt.id, wt.store_id, s.name AS store_name, s.bank_info,
-              wt.amount, wt.description, wt.status, wt.transfer_proof, wt.created_at
+              wt.amount, wt.fee_amount, wt.net_amount,
+              wt.description, wt.status, wt.transfer_proof, wt.created_at
        FROM wallet_transactions wt
        JOIN stores s ON s.id = wt.store_id
        WHERE wt.type = 'WITHDRAW'
@@ -203,7 +223,7 @@ export const adminRepository = {
       `UPDATE wallet_transactions
        SET status = 'COMPLETED', transfer_proof = $1
        WHERE id = $2 AND type = 'WITHDRAW' AND status = 'PENDING_WITHDRAW'
-       RETURNING id, store_id, type, amount, description, status, transfer_proof, created_at`,
+       RETURNING id, store_id, type, amount, fee_amount, net_amount, description, status, transfer_proof, created_at`,
       [transferProof, id]
     );
     return result.rows[0] || null;
@@ -215,7 +235,7 @@ export const adminRepository = {
         `UPDATE wallet_transactions
          SET status = 'REJECTED'
          WHERE id = $1 AND type = 'WITHDRAW' AND status = 'PENDING_WITHDRAW'
-         RETURNING id, store_id, type, amount, description, status, created_at`,
+         RETURNING id, store_id, type, amount, fee_amount, net_amount, description, status, created_at`,
         [id]
       );
       const tx = txRes.rows[0];
@@ -385,5 +405,73 @@ export const adminRepository = {
       hasFilter ? [statusFilter] : []
     );
     return result.rows;
+  },
+
+  async getAppWalletSummary() {
+    const [statsRes, listRes] = await Promise.all([
+      dbQuery(
+        `SELECT
+           (SELECT COALESCE(SUM(fee_amount) FILTER (WHERE status = 'COMPLETED'), 0)::bigint
+            FROM wallet_transactions WHERE type = 'WITHDRAW') AS total_fees_collected,
+           (SELECT COALESCE(SUM(fee_amount) FILTER (WHERE status = 'PENDING_WITHDRAW'), 0)::bigint
+            FROM wallet_transactions WHERE type = 'WITHDRAW') AS pending_fees,
+           (SELECT COALESCE(SUM(amount), 0)::bigint
+            FROM app_withdraws WHERE status IN ('COMPLETED', 'QUEUED', 'PROCESSING')) AS total_withdrawn`
+      ),
+      dbQuery(
+        `SELECT id, amount, bank_name, account_number, account_holder, notes,
+                status, gateway_provider, gateway_reference, created_at, processed_at
+         FROM app_withdraws
+         ORDER BY created_at DESC
+         LIMIT 50`
+      ),
+    ]);
+    const stats = statsRes.rows[0];
+    const totalFees = Number(stats.total_fees_collected || 0);
+    const totalWithdrawn = Number(stats.total_withdrawn || 0);
+    return {
+      available_balance: Math.max(0, totalFees - totalWithdrawn),
+      total_fees_collected: totalFees,
+      pending_fees: Number(stats.pending_fees || 0),
+      total_withdrawn: totalWithdrawn,
+      withdraws: listRes.rows.map((r) => ({ ...r, amount: Number(r.amount) })),
+    };
+  },
+
+  async createAppWithdraw({
+    id,
+    amount,
+    bankName,
+    accountNumber,
+    accountHolder,
+    notes,
+    status,
+    gatewayProvider,
+    gatewayReference,
+    gatewayResponse,
+  }) {
+    const result = await dbQuery(
+      `INSERT INTO app_withdraws (
+         id, amount, bank_name, account_number, account_holder, notes,
+         status, gateway_provider, gateway_reference, gateway_response, processed_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11)
+       RETURNING id, amount, bank_name, account_number, account_holder, notes,
+                 status, gateway_provider, gateway_reference, created_at, processed_at`,
+      [
+        id,
+        amount,
+        bankName,
+        accountNumber,
+        accountHolder,
+        notes || null,
+        status,
+        gatewayProvider,
+        gatewayReference || null,
+        JSON.stringify(gatewayResponse || {}),
+        status === 'COMPLETED' ? new Date().toISOString() : null,
+      ]
+    );
+    return { ...result.rows[0], amount: Number(result.rows[0].amount) };
   },
 };

@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
@@ -20,6 +21,7 @@ import { AppTextField } from '../../../core/components/AppTextField';
 import { AppConfig } from '../../../core/config/appConfig';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import {
+  formatRupiah,
   formatRupiahInput,
   parseRupiahInput,
 } from '../../../core/utils/formatters';
@@ -40,6 +42,7 @@ export function UploadProductScreen() {
   const navigation = useNavigation();
   const [title, setTitle] = useState('');
   const [price, setPrice] = useState('');
+  const [discountPrice, setDiscountPrice] = useState('');
   const [description, setDescription] = useState('');
   const [categoryId, setCategoryId] = useState('pdf');
   const [fileFormat, setFileFormat] = useState('PDF');
@@ -53,6 +56,8 @@ export function UploadProductScreen() {
     []
   );
   const [descFocused, setDescFocused] = useState(false);
+  const [affiliateEnabled, setAffiliateEnabled] = useState(false);
+  const [affiliatePct, setAffiliatePct] = useState('10');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -142,7 +147,16 @@ export function UploadProductScreen() {
       await productApi.createProduct({
         title: title.trim(),
         description: description.trim(),
-        price: numericPrice,
+        price:
+          discountPrice.trim() && parseRupiahInput(discountPrice) > 0
+            ? parseRupiahInput(discountPrice)
+            : numericPrice,
+        original_price:
+          discountPrice.trim() &&
+          parseRupiahInput(discountPrice) > 0 &&
+          parseRupiahInput(discountPrice) < numericPrice
+            ? numericPrice
+            : null,
         category_id: categoryId,
         file_format: fileFormat,
         file_size_mb: selectedFile?.sizeMb,
@@ -150,6 +164,10 @@ export function UploadProductScreen() {
         file_mime: selectedFile?.mime,
         preview_base64_list:
           previewBase64List.length > 0 ? previewBase64List : undefined,
+        affiliate_enabled: affiliateEnabled,
+        affiliate_commission_pct: affiliateEnabled
+          ? Math.min(Math.max(Number(affiliatePct || 10), 1), 50)
+          : 0,
       });
       navigation.goBack();
     } catch (err) {
@@ -181,13 +199,63 @@ export function UploadProductScreen() {
                 leftIcon="pricetag-outline"
               />
               <AppTextField
-                label="Harga (Rp)"
-                placeholder="Contoh: Rp35.000"
+                label="Harga Asli (Rp)"
+                placeholder="Contoh: Rp100.000"
                 value={price}
                 onChangeText={(text) => setPrice(formatRupiahInput(text))}
                 keyboardType="numeric"
                 leftIcon="cash-outline"
               />
+              <AppTextField
+                label="Harga Diskon (Rp) — Opsional"
+                placeholder="Contoh: Rp40.000"
+                value={discountPrice}
+                onChangeText={(text) =>
+                  setDiscountPrice(text.trim() ? formatRupiahInput(text) : '')
+                }
+                keyboardType="numeric"
+                leftIcon="pricetag-outline"
+              />
+              {(() => {
+                const normal = parseRupiahInput(price);
+                const disc = discountPrice.trim()
+                  ? parseRupiahInput(discountPrice)
+                  : 0;
+                if (normal > 0 && disc > 0 && disc < normal) {
+                  const pct = Math.round(((normal - disc) / normal) * 100);
+                  return (
+                    <View
+                      style={{
+                        backgroundColor: '#FEF2F2',
+                        borderRadius: 10,
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        gap: 2,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          color: '#64748B',
+                          textDecorationLine: 'line-through',
+                        }}
+                      >
+                        {formatRupiah(normal)}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 14,
+                          fontWeight: '800',
+                          color: '#DC2626',
+                        }}
+                      >
+                        {formatRupiah(disc)} ({pct}% OFF)
+                      </Text>
+                    </View>
+                  );
+                }
+                return null;
+              })()}
             </View>
 
             <View style={styles.sectionCard}>
@@ -326,6 +394,49 @@ export function UploadProductScreen() {
                 textAlignVertical="top"
                 style={[styles.textArea, descFocused && styles.textAreaFocused]}
               />
+            </View>
+
+            <View style={styles.sectionCard}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.sectionTitle}>Program Affiliate</Text>
+                  <Text style={styles.subLabel}>
+                    Aktifkan agar orang lain bisa mempromosikan produk ini & mendapat upah otomatis saat terjual.
+                  </Text>
+                </View>
+                <Switch
+                  value={affiliateEnabled}
+                  onValueChange={setAffiliateEnabled}
+                  trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                  thumbColor={affiliateEnabled ? Colors.primary : '#F8FAFC'}
+                />
+              </View>
+              {affiliateEnabled ? (
+                <View style={styles.subGroup}>
+                  <Text style={styles.subLabel}>Komisi Affiliate (%)</Text>
+                  <View style={styles.chipWrap}>
+                    {[5, 10, 15, 20, 30].map((pct) => {
+                      const active = Number(affiliatePct) === pct;
+                      return (
+                        <Pressable
+                          key={pct}
+                          onPress={() => setAffiliatePct(String(pct))}
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {pct}%
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
             </View>
 
             {error ? (

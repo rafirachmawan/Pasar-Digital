@@ -11,8 +11,12 @@ export const authApi = {
     password: string;
   }) => apiPost<AuthSession>('/auth/register', payload),
 
-  loginWithGoogle: (payload: { email: string; name: string; id_token?: string }) =>
-    apiPost<AuthSession>('/auth/google', payload),
+  loginWithGoogle: (payload: {
+    email: string;
+    name: string;
+    id_token?: string;
+    access_token?: string;
+  }) => apiPost<AuthSession>('/auth/google', payload),
 
   fetchProfile: () => apiGet<AuthUser>('/auth/me'),
 

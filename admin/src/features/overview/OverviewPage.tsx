@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   ArrowUpRight,
+  Coins,
   Layers,
   PackageCheck,
   RefreshCw,
@@ -75,6 +76,25 @@ export function OverviewPage() {
           <div className="stat-foot">
             <ArrowUpRight size={14} />
             <span>{data.total_paid_orders} pesanan lunas</span>
+          </div>
+        </div>
+
+        <div className="stat-card">
+          <div className="stat-card-top">
+            <span className="stat-label">
+              Saldo Aplikasi (Fee {data.withdraw_fee_percent ?? 3}%)
+            </span>
+            <div className="stat-icon stat-icon-green">
+              <Coins size={18} />
+            </div>
+          </div>
+          <div className="stat-value primary">
+            {formatRupiah(data.app_balance ?? 0)}
+          </div>
+          <div className="stat-foot">
+            <span>
+              Pending: +{formatRupiah(data.pending_app_fee ?? 0)} dari withdraw
+            </span>
           </div>
         </div>
 

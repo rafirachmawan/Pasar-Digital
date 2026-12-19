@@ -72,8 +72,7 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
   const [localError, setLocalError] = useState<string | null>(null);
 
   const [googleRequest, googleResponse, promptGoogleAsync] =
-    Google.useIdTokenAuthRequest({
-      clientId: GOOGLE_CLIENT_ID || 'placeholder-client-id',
+    Google.useAuthRequest({
       androidClientId: GOOGLE_ANDROID_CLIENT_ID || 'placeholder-client-id',
       iosClientId: GOOGLE_IOS_CLIENT_ID || 'placeholder-client-id',
       webClientId: GOOGLE_CLIENT_ID || 'placeholder-client-id',
@@ -81,9 +80,14 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
 
   useEffect(() => {
     if (googleResponse?.type === 'success') {
-      const idToken = googleResponse.params?.id_token;
-      if (idToken) {
-        loginDemo('', '', idToken).then((ok) => {
+      const idToken =
+        googleResponse.authentication?.idToken ||
+        googleResponse.params?.id_token;
+      const accessToken =
+        googleResponse.authentication?.accessToken ||
+        googleResponse.params?.access_token;
+      if (idToken || accessToken) {
+        loginDemo('', '', idToken, accessToken).then((ok) => {
           if (ok) onSuccess?.();
         });
       } else {
@@ -158,7 +162,7 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
   return (
     <View style={styles.root}>
       <Image
-        source={require('../../../../assets/bgLogin.jpeg')}
+        source={require('../../../../assets/bgLogin2.jpeg')}
         style={styles.bgImage}
         resizeMode="cover"
       />
@@ -181,7 +185,7 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
               <View style={styles.heroWrap}>
                 <View style={styles.logoOuter}>
                   <Image
-                    source={require('../../../../assets/logo.jpeg')}
+                    source={require('../../../../assets/logo2.jpeg')}
                     style={styles.logoImage}
                     resizeMode="cover"
                   />

@@ -51,6 +51,8 @@ export function WalletScreen() {
     title: string;
     message: string;
     amount?: number;
+    feeAmount?: number;
+    netAmount?: number;
   } | null>(null);
 
   const loadWallet = useCallback(async (refresh = false) => {
@@ -72,8 +74,13 @@ export function WalletScreen() {
     loadWallet();
   }, [loadWallet]);
 
+  const feePercent = wallet?.withdraw_fee_percent ?? 3;
+  const parsedAmount = parseRupiahInput(amountInput);
+  const previewFee = Math.round(parsedAmount * (feePercent / 100));
+  const previewNet = Math.max(0, parsedAmount - previewFee);
+
   const handleWithdraw = async () => {
-    const amount = parseRupiahInput(amountInput);
+    const amount = parsedAmount;
     if (amount < 50000) {
       setDialog({
         type: 'error',
@@ -85,15 +92,19 @@ export function WalletScreen() {
 
     setIsWithdrawing(true);
     try {
-      await walletApi.requestWithdraw(amount);
+      const res = await walletApi.requestWithdraw(amount);
+      const feeAmount = Number(res.transaction?.fee_amount ?? Math.round(amount * (feePercent / 100)));
+      const netAmount = Number(res.transaction?.net_amount ?? amount - feeAmount);
       setAmountInput('');
       await loadWallet(true);
       setDialog({
         type: 'success',
         title: 'Permintaan Terkirim',
         message:
-          'Permintaan tarik dana Anda sedang menunggu verifikasi Super Admin dan akan ditransfer ke rekening terdaftar.',
+          `Permintaan tarik dana Anda sedang menunggu verifikasi Super Admin. Biaya aplikasi ${feePercent}% dipotong dari nominal penarikan.`,
         amount,
+        feeAmount,
+        netAmount,
       });
     } catch (err) {
       setDialog({
@@ -190,6 +201,35 @@ export function WalletScreen() {
                   </Pressable>
                 ) : null}
               </View>
+              {parsedAmount > 0 ? (
+                <View style={styles.feeBreakdownBox}>
+                  <View style={styles.feeRow}>
+                    <Text style={styles.feeLabel}>Nominal Penarikan</Text>
+                    <Text style={styles.feeValue}>
+                      {formatRupiah(parsedAmount)}
+                    </Text>
+                  </View>
+                  <View style={styles.feeRow}>
+                    <Text style={styles.feeLabel}>
+                      Fee Aplikasi ({feePercent}%)
+                    </Text>
+                    <Text style={[styles.feeValue, { color: Colors.error }]}>
+                      -{formatRupiah(previewFee)}
+                    </Text>
+                  </View>
+                  <View style={styles.feeDivider} />
+                  <View style={styles.feeRow}>
+                    <Text style={styles.feeNetLabel}>Diterima Bersih</Text>
+                    <Text style={styles.feeNetValue}>
+                      {formatRupiah(previewNet)}
+                    </Text>
+                  </View>
+                </View>
+              ) : (
+                <Text style={styles.feeHintText}>
+                  Penarikan dikenakan fee aplikasi {feePercent}% dari nominal yang ditarik.
+                </Text>
+              )}
               <AppButton
                 label="Ajukan Tarik Dana"
                 iconName="send-outline"
@@ -253,6 +293,12 @@ export function WalletScreen() {
                     </Text>
                   </View>
                 </View>
+                {!isCredit && Number(item.fee_amount || 0) > 0 ? (
+                  <Text style={styles.txFeeNote}>
+                    Fee 3%: {formatRupiah(Number(item.fee_amount))} • Bersih:{' '}
+                    {formatRupiah(Number(item.net_amount || 0))}
+                  </Text>
+                ) : null}
               </View>
               <Text
                 style={[
@@ -307,12 +353,33 @@ export function WalletScreen() {
             {dialog?.type === 'success' && dialog.amount ? (
               <View style={styles.modalSummaryBox}>
                 <View style={styles.modalAmountBanner}>
-                  <Text style={styles.modalAmountLabel}>Nominal Penarikan</Text>
+                  <Text style={styles.modalAmountLabel}>Diterima Bersih</Text>
                   <Text style={styles.modalAmountValue}>
-                    {formatRupiah(dialog.amount)}
+                    {formatRupiah(dialog.netAmount ?? dialog.amount)}
                   </Text>
                 </View>
                 <View style={styles.modalDivider} />
+                <View style={styles.modalSummaryRow}>
+                  <Text style={styles.modalSummaryLabel}>Nominal Diminta</Text>
+                  <Text style={styles.modalSummaryValue}>
+                    {formatRupiah(dialog.amount)}
+                  </Text>
+                </View>
+                {Number(dialog.feeAmount || 0) > 0 ? (
+                  <View style={styles.modalSummaryRow}>
+                    <Text style={styles.modalSummaryLabel}>
+                      Fee Aplikasi ({feePercent}%)
+                    </Text>
+                    <Text
+                      style={[
+                        styles.modalSummaryValue,
+                        { color: Colors.error },
+                      ]}
+                    >
+                      -{formatRupiah(Number(dialog.feeAmount))}
+                    </Text>
+                  </View>
+                ) : null}
                 {bank ? (
                   <>
                     <View style={styles.modalSummaryRow}>
@@ -571,5 +638,52 @@ const styles = StyleSheet.create({
   modalBtnWrap: {
     width: '100%',
     marginTop: Spacing.lg,
+  },
+  feeBreakdownBox: {
+    backgroundColor: Colors.background,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    padding: Spacing.md,
+    gap: 6,
+  },
+  feeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  feeLabel: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  feeValue: {
+    ...Typography.captionBold,
+    color: Colors.textPrimary,
+  },
+  feeDivider: {
+    height: 1,
+    backgroundColor: Colors.border,
+    marginVertical: 2,
+  },
+  feeNetLabel: {
+    ...Typography.bodyMedium,
+    fontSize: 13,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  feeNetValue: {
+    ...Typography.bodyMedium,
+    fontSize: 14,
+    fontWeight: '800',
+    color: Colors.primary,
+  },
+  feeHintText: {
+    ...Typography.caption,
+    color: Colors.textSecondary,
+  },
+  txFeeNote: {
+    fontSize: 11,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
 });

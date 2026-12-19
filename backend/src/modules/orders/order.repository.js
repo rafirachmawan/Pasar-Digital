@@ -54,7 +54,8 @@ export const orderRepository = {
     const res = await query(
       `SELECT p.id, p.store_id, s.user_id AS store_owner_id, s.name AS store_name,
               p.category_id, p.title, p.description,
-              p.price, p.file_format, p.file_size_mb, p.file_key, p.preview_urls
+              p.price, p.file_format, p.file_size_mb, p.file_key, p.preview_urls,
+              p.affiliate_enabled, p.affiliate_commission_pct
        FROM products p
        JOIN stores s ON s.id = p.store_id
        WHERE p.id = $1 AND p.is_active = TRUE
@@ -90,12 +91,12 @@ export const orderRepository = {
       `INSERT INTO orders (
          id, buyer_id, product_id, store_id, amount, platform_fee, gateway_fee,
          checkout_group_id, payment_method, bank_code, status, payment_url,
-         va_number, qris_string, qr_image_url
+         va_number, qris_string, qr_image_url, affiliate_user_id, affiliate_commission_amount
        )
-       VALUES ($1, $2, $3, $4, $5, 0, $6, $7, $8, $9, 'PENDING', $10, $11, $12, $13)
+       VALUES ($1, $2, $3, $4, $5, 0, $6, $7, $8, $9, 'PENDING', $10, $11, $12, $13, $14, $15)
        RETURNING id, buyer_id, product_id, store_id, amount, platform_fee, gateway_fee,
                  checkout_group_id, payment_method, bank_code, status, payment_url,
-                 va_number, qris_string, qr_image_url, created_at`,
+                 va_number, qris_string, qr_image_url, affiliate_user_id, affiliate_commission_amount, created_at`,
       [
         data.id,
         data.buyerId,
@@ -110,6 +111,8 @@ export const orderRepository = {
         data.vaNumber,
         data.qrisString,
         data.qrImageUrl ?? null,
+        data.affiliateUserId ?? null,
+        data.affiliateCommissionAmount ?? 0,
       ]
     );
     return res.rows[0];

@@ -28,7 +28,8 @@ interface AuthState {
   loginDemo: (
     email?: string,
     name?: string,
-    idToken?: string
+    idToken?: string,
+    accessToken?: string
   ) => Promise<boolean>;
   refreshProfile: () => Promise<void>;
   updateAvatar: (avatarBase64: string) => Promise<AuthUser>;
@@ -119,7 +120,8 @@ export const useAuthStore = create<AuthState>((set) => ({
   loginDemo: async (
     email = 'rafi.buyer@gmail.com',
     name = 'Rafi Pratama',
-    idToken
+    idToken,
+    accessToken
   ) => {
     set({ isLoading: true, error: null });
     try {
@@ -127,6 +129,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         email,
         name,
         id_token: idToken,
+        access_token: accessToken,
       });
       setApiAuthToken(session.token);
       await setStoredToken(session.token);

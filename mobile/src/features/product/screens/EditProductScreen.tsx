@@ -38,10 +38,31 @@ const CATEGORIES = [
 export function EditProductScreen({ route, navigation }: Props) {
   const { product } = route.params;
   const [title, setTitle] = useState(product.title);
-  const [price, setPrice] = useState(formatRupiah(product.price));
+  const [price, setPrice] = useState(
+    formatRupiah(
+      product.original_price && product.original_price > product.price
+        ? product.original_price
+        : product.price
+    )
+  );
+  const [discountPrice, setDiscountPrice] = useState(
+    product.original_price && product.original_price > product.price
+      ? formatRupiah(product.price)
+      : ''
+  );
   const [description, setDescription] = useState(product.description);
   const [categoryId, setCategoryId] = useState(product.category_id);
   const [isActive, setIsActive] = useState(product.is_active ?? true);
+  const [affiliateEnabled, setAffiliateEnabled] = useState(
+    Boolean(product.affiliate_enabled)
+  );
+  const [affiliatePct, setAffiliatePct] = useState(
+    String(
+      product.affiliate_commission_pct && product.affiliate_commission_pct > 0
+        ? product.affiliate_commission_pct
+        : 10
+    )
+  );
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -75,20 +96,33 @@ export function EditProductScreen({ route, navigation }: Props) {
   };
 
   const handleSave = async () => {
-    const numericPrice = parseRupiahInput(price);
-    if (!title.trim() || numericPrice < 1000) {
-      setError('Judul dan harga minimal Rp1.000 wajib diisi.');
+    const normalPrice = parseRupiahInput(price);
+    const discPrice = discountPrice.trim() ? parseRupiahInput(discountPrice) : 0;
+    if (!title.trim() || normalPrice < 1000) {
+      setError('Judul dan harga asli minimal Rp1.000 wajib diisi.');
       return;
     }
+    if (discPrice > 0 && (discPrice < 1000 || discPrice >= normalPrice)) {
+      setError('Harga diskon harus minimal Rp1.000 dan lebih kecil dari harga asli.');
+      return;
+    }
+    const finalPrice = discPrice > 0 ? discPrice : normalPrice;
+    const finalOriginalPrice = discPrice > 0 ? normalPrice : null;
+
     setError(null);
     setIsSaving(true);
     try {
       await productApi.updateProduct(product.id, {
         title: title.trim(),
         description: description.trim(),
-        price: numericPrice,
+        price: finalPrice,
+        original_price: finalOriginalPrice,
         category_id: categoryId,
         is_active: isActive,
+        affiliate_enabled: affiliateEnabled,
+        affiliate_commission_pct: affiliateEnabled
+          ? Math.min(Math.max(Number(affiliatePct || 10), 1), 50)
+          : 0,
       });
       navigation.goBack();
     } catch (err) {
@@ -118,12 +152,62 @@ export function EditProductScreen({ route, navigation }: Props) {
                 leftIcon="pricetag-outline"
               />
               <AppTextField
-                label="Harga (Rp)"
+                label="Harga Asli (Rp)"
                 value={price}
                 onChangeText={(text) => setPrice(formatRupiahInput(text))}
                 keyboardType="numeric"
                 leftIcon="cash-outline"
               />
+              <AppTextField
+                label="Harga Diskon (Rp) — Opsional"
+                placeholder="Kosongkan jika tidak diskon"
+                value={discountPrice}
+                onChangeText={(text) =>
+                  setDiscountPrice(text.trim() ? formatRupiahInput(text) : '')
+                }
+                keyboardType="numeric"
+                leftIcon="pricetag-outline"
+              />
+              {(() => {
+                const normal = parseRupiahInput(price);
+                const disc = discountPrice.trim()
+                  ? parseRupiahInput(discountPrice)
+                  : 0;
+                if (normal > 0 && disc > 0 && disc < normal) {
+                  const pct = Math.round(((normal - disc) / normal) * 100);
+                  return (
+                    <View
+                      style={{
+                        backgroundColor: '#FEF2F2',
+                        borderRadius: 10,
+                        paddingHorizontal: 12,
+                        paddingVertical: 8,
+                        gap: 2,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 12,
+                          color: '#64748B',
+                          textDecorationLine: 'line-through',
+                        }}
+                      >
+                        {formatRupiah(normal)}
+                      </Text>
+                      <Text
+                        style={{
+                          fontSize: 14,
+                          fontWeight: '800',
+                          color: '#DC2626',
+                        }}
+                      >
+                        {formatRupiah(disc)} ({pct}% OFF)
+                      </Text>
+                    </View>
+                  );
+                }
+                return null;
+              })()}
 
               <Text style={styles.label}>Kategori</Text>
               <View style={styles.chipWrap}>
@@ -169,6 +253,48 @@ export function EditProductScreen({ route, navigation }: Props) {
                   thumbColor={isActive ? Colors.primary : '#F8FAFC'}
                 />
               </View>
+
+              <View style={styles.switchRow}>
+                <View style={styles.switchInfo}>
+                  <Text style={styles.switchTitle}>Aktifkan Program Affiliate</Text>
+                  <Text style={styles.switchSub}>
+                    Izinkan pengguna lain mempromosikan produk ini & mendapat komisi otomatis
+                  </Text>
+                </View>
+                <Switch
+                  value={affiliateEnabled}
+                  onValueChange={setAffiliateEnabled}
+                  trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                  thumbColor={affiliateEnabled ? Colors.primary : '#F8FAFC'}
+                />
+              </View>
+
+              {affiliateEnabled ? (
+                <View style={{ gap: 6 }}>
+                  <Text style={styles.label}>Komisi Affiliate (%)</Text>
+                  <View style={styles.chipWrap}>
+                    {[5, 10, 15, 20, 30].map((pct) => {
+                      const active = Number(affiliatePct) === pct;
+                      return (
+                        <Pressable
+                          key={pct}
+                          onPress={() => setAffiliatePct(String(pct))}
+                          style={[styles.chip, active && styles.chipActive]}
+                        >
+                          <Text
+                            style={[
+                              styles.chipText,
+                              active && styles.chipTextActive,
+                            ]}
+                          >
+                            {pct}%
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : null}
             </View>
 
             {error ? (

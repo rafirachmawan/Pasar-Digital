@@ -50,6 +50,7 @@ export const checkoutApi = {
     product_ids: string[];
     payment_method: 'QRIS' | 'VA';
     bank_code?: 'bca' | 'bni' | 'bri';
+    affiliate_code?: string;
   }) => apiPost<GroupCheckoutResponse>('/orders/checkout', payload),
 
   createOrder: (payload: { product_id: string; payment_method: 'QRIS' | 'VA' }) =>
