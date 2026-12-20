@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Alert,
+  Image,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -13,8 +14,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImagePicker from 'expo-image-picker';
+import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { AppTextField } from '../../../core/components/AppTextField';
+import { AppConfig } from '../../../core/config/appConfig';
 import { Colors, Radius, Spacing, Typography } from '../../../core/theme';
 import {
   formatRupiah,
@@ -28,12 +33,39 @@ type Props = NativeStackScreenProps<RootStackParamList, 'EditProduct'>;
 
 const CATEGORIES = [
   { id: 'pdf', label: 'PDF & E-Book' },
+  { id: 'storybook', label: 'Storybook' },
   { id: 'worksheet', label: 'Worksheet' },
   { id: 'apk', label: 'Aplikasi (.apk)' },
   { id: 'script', label: 'Script' },
   { id: 'prompt', label: 'Prompter' },
   { id: 'template', label: 'Template' },
 ];
+
+const FORMAT_ALLOWED_EXTS: Record<string, string[]> = {
+  PDF: ['pdf'],
+  APK: ['apk'],
+  ZIP: ['zip'],
+  SCRIPT: ['js', 'ts', 'py', 'php', 'html', 'css', 'json', 'sh', 'bat', 'sql', 'txt', 'zip'],
+  PROMPT: ['txt', 'md', 'pdf', 'doc', 'docx', 'json'],
+  TEMPLATE: ['pdf', 'xlsx', 'xls', 'csv', 'pptx', 'ppt', 'docx', 'doc', 'fig', 'psd', 'ai', 'zip'],
+};
+
+const FORMAT_DOCUMENT_TYPES: Record<string, string[]> = {
+  PDF: ['application/pdf'],
+  APK: ['application/vnd.android.package-archive'],
+  ZIP: ['application/zip', 'application/x-zip-compressed'],
+  SCRIPT: ['text/*', 'application/json', 'application/javascript', 'application/zip'],
+  PROMPT: ['text/*', 'application/pdf', 'application/json', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  TEMPLATE: ['application/pdf', 'application/zip', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+};
+
+function isFileMatchingFormat(name: string, format: string): boolean {
+  const allowed = FORMAT_ALLOWED_EXTS[format.toUpperCase()];
+  if (!allowed || allowed.length === 0) return true;
+  const parts = name.toLowerCase().split('.');
+  const ext = parts.length > 1 ? parts.pop() || '' : '';
+  return Boolean(ext && allowed.includes(ext));
+}
 
 export function EditProductScreen({ route, navigation }: Props) {
   const { product } = route.params;
@@ -63,8 +95,74 @@ export function EditProductScreen({ route, navigation }: Props) {
         : 10
     )
   );
-  const [storyContent, setStoryContent] = useState(product.story_content ?? '');
+  const [keptPreviews, setKeptPreviews] = useState<string[]>(
+    Array.isArray(product.preview_urls) ? product.preview_urls : []
+  );
+  const [newPreviews, setNewPreviews] = useState<
+    { uri: string; base64?: string }[]
+  >([]);
+  const [replacementFile, setReplacementFile] = useState<{
+    name: string;
+    sizeMb: number;
+    mime?: string;
+    uri: string;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const handlePickMorePreviews = async () => {
+    const remaining = 5 - (keptPreviews.length + newPreviews.length);
+    if (remaining <= 0) {
+      Alert.alert('Maksimal 5 Gambar', 'Hapus salah satu gambar sampel dulu jika ingin menambah.');
+      return;
+    }
+    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) {
+      Alert.alert('Izin Galeri Diperlukan', 'Berikan izin galeri untuk memilih gambar sampel.');
+      return;
+    }
+    const picked = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsMultipleSelection: true,
+      selectionLimit: remaining,
+      quality: 0.75,
+      base64: true,
+    });
+    if (picked.canceled || !picked.assets?.length) return;
+    const added = picked.assets.map((a) => ({
+      uri: a.uri,
+      base64: a.base64 ?? undefined,
+    }));
+    setNewPreviews((prev) => [...prev, ...added].slice(0, 5 - keptPreviews.length));
+  };
+
+  const handlePickReplacementFile = async () => {
+    setError(null);
+    const fmt = (product.file_format || 'PDF').toUpperCase();
+    const res = await DocumentPicker.getDocumentAsync({
+      type: FORMAT_DOCUMENT_TYPES[fmt] || ['*/*'],
+      copyToCacheDirectory: true,
+    });
+    if (res.canceled || !res.assets?.[0]) return;
+    const asset = res.assets[0];
+    if (!isFileMatchingFormat(asset.name || '', fmt)) {
+      const allowed = (FORMAT_ALLOWED_EXTS[fmt] || []).map((e) => `.${e}`).join(', ');
+      const msg = `Format file tidak sesuai! Produk ini berformat ${fmt} (${allowed}).`;
+      setError(msg);
+      Alert.alert('Format File Salah', msg);
+      return;
+    }
+    const sizeMb = Math.max(0.1, Number(((asset.size || 0) / (1024 * 1024)).toFixed(2)));
+    if (sizeMb > 50) {
+      setError('Ukuran file pengganti maksimal 50MB.');
+      return;
+    }
+    setReplacementFile({
+      name: asset.name || 'file_baru',
+      sizeMb,
+      mime: asset.mimeType || 'application/octet-stream',
+      uri: asset.uri,
+    });
+  };
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
 
@@ -113,6 +211,35 @@ export function EditProductScreen({ route, navigation }: Props) {
     setError(null);
     setIsSaving(true);
     try {
+      let uploadedFileKey: string | undefined;
+      if (replacementFile?.uri) {
+        const mime = replacementFile.mime || 'application/octet-stream';
+        const presign = await productApi.presignUpload({
+          file_format: product.file_format || 'PDF',
+          file_size_mb: replacementFile.sizeMb,
+          file_mime: mime,
+        });
+        const fileRes = await fetch(replacementFile.uri);
+        const blob = await fileRes.blob();
+        const uploadTarget = presign.upload_url.replace(
+          'http://localhost:3000',
+          AppConfig.baseUrl.replace(/\/api\/?$/, '')
+        );
+        const uploadRes = await fetch(uploadTarget, {
+          method: presign.method || 'PUT',
+          headers: presign.headers || { 'Content-Type': mime },
+          body: blob,
+        });
+        if (!uploadRes.ok) {
+          throw new Error('Gagal mengunggah file produk pengganti');
+        }
+        uploadedFileKey = presign.file_key;
+      }
+
+      const newPreviewBase64List = newPreviews
+        .map((p) => p.base64)
+        .filter((b): b is string => Boolean(b));
+
       await productApi.updateProduct(product.id, {
         title: title.trim(),
         description: description.trim(),
@@ -124,7 +251,12 @@ export function EditProductScreen({ route, navigation }: Props) {
         affiliate_commission_pct: affiliateEnabled
           ? Math.min(Math.max(Number(affiliatePct || 10), 1), 50)
           : 0,
-        story_content: storyContent.trim() ? storyContent.trim() : null,
+        file_key: uploadedFileKey,
+        file_size_mb: uploadedFileKey ? replacementFile?.sizeMb : undefined,
+        file_format: product.file_format,
+        preview_urls: keptPreviews,
+        new_preview_base64_list:
+          newPreviewBase64List.length > 0 ? newPreviewBase64List : undefined,
       });
       navigation.goBack();
     } catch (err) {
@@ -241,21 +373,122 @@ export function EditProductScreen({ route, navigation }: Props) {
                 placeholderTextColor={Colors.textSecondary}
               />
 
+              {/* Gambar Sampel (Preview) */}
               <Text style={styles.label}>
-                Teks Storybook & Suara TTS (Opsional)
+                Gambar Sampel ({keptPreviews.length + newPreviews.length}/5)
               </Text>
-              <Text style={styles.switchSub}>
-                Pisahkan antar halaman cerita dengan baris baru berisi ---
-              </Text>
-              <TextInput
-                value={storyContent}
-                onChangeText={setStoryContent}
-                multiline
-                textAlignVertical="top"
-                style={[styles.textArea, { minHeight: 130 }]}
-                placeholder={'Halaman 1: Dahulu kala...\n---\nHalaman 2: Kemudian...'}
-                placeholderTextColor={Colors.textSecondary}
-              />
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={{ gap: 10, paddingVertical: 4 }}
+              >
+                {keptPreviews.map((url, idx) => (
+                  <View key={`kept-${idx}`} style={{ position: 'relative' }}>
+                    <Image
+                      source={{ uri: url }}
+                      style={{ width: 78, height: 78, borderRadius: 12, backgroundColor: Colors.surface }}
+                    />
+                    <Pressable
+                      onPress={() =>
+                        setKeptPreviews((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      style={{
+                        position: 'absolute',
+                        top: -5,
+                        right: -5,
+                        width: 22,
+                        height: 22,
+                        borderRadius: 11,
+                        backgroundColor: Colors.error,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Ionicons name="close" size={13} color="#FFFFFF" />
+                    </Pressable>
+                  </View>
+                ))}
+                {newPreviews.map((img, idx) => (
+                  <View key={`new-${idx}`} style={{ position: 'relative' }}>
+                    <Image
+                      source={{ uri: img.uri }}
+                      style={{ width: 78, height: 78, borderRadius: 12, backgroundColor: Colors.surface }}
+                    />
+                    <Pressable
+                      onPress={() =>
+                        setNewPreviews((prev) => prev.filter((_, i) => i !== idx))
+                      }
+                      style={{
+                        position: 'absolute',
+                        top: -5,
+                        right: -5,
+                        width: 22,
+                        height: 22,
+                        borderRadius: 11,
+                        backgroundColor: Colors.error,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                      }}
+                    >
+                      <Ionicons name="close" size={13} color="#FFFFFF" />
+                    </Pressable>
+                  </View>
+                ))}
+                {keptPreviews.length + newPreviews.length < 5 ? (
+                  <Pressable
+                    onPress={() => void handlePickMorePreviews()}
+                    style={{
+                      width: 78,
+                      height: 78,
+                      borderRadius: 12,
+                      borderWidth: 1.5,
+                      borderStyle: 'dashed',
+                      borderColor: Colors.primary,
+                      backgroundColor: Colors.primaryLight,
+                      alignItems: 'center',
+                      justifyContent: 'center',
+                      gap: 2,
+                    }}
+                  >
+                    <Ionicons name="add" size={22} color={Colors.primary} />
+                    <Text style={{ fontSize: 10, fontWeight: '700', color: Colors.primaryDark }}>
+                      Tambah
+                    </Text>
+                  </Pressable>
+                ) : null}
+              </ScrollView>
+
+              {/* Ganti File Produk */}
+              <Text style={styles.label}>File Produk yang Dijual</Text>
+              <Pressable
+                onPress={() => void handlePickReplacementFile()}
+                style={{
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 10,
+                  borderWidth: 1,
+                  borderColor: replacementFile ? Colors.primary : Colors.border,
+                  backgroundColor: replacementFile ? Colors.primaryLight : Colors.surface,
+                  borderRadius: 12,
+                  padding: 12,
+                }}
+              >
+                <Ionicons
+                  name="cloud-upload-outline"
+                  size={20}
+                  color={Colors.primary}
+                />
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: Colors.textPrimary }} numberOfLines={1}>
+                    {replacementFile
+                      ? `${replacementFile.name} (${replacementFile.sizeMb} MB)`
+                      : 'Ganti File Produk (Opsional)'}
+                  </Text>
+                  <Text style={{ fontSize: 11, color: Colors.textSecondary }}>
+                    Pembeli lama tetap menyimpan produk ini di Koleksi Saya mereka.
+                  </Text>
+                </View>
+              </Pressable>
 
               <View style={styles.switchRow}>
                 <View style={styles.switchInfo}>

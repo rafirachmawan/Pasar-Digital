@@ -58,7 +58,11 @@ export const productRepository = {
            is_active = COALESCE($5, is_active),
            affiliate_enabled = COALESCE($6, affiliate_enabled),
            affiliate_commission_pct = COALESCE($7, affiliate_commission_pct),
-           story_content = CASE WHEN $12::boolean THEN $13::text ELSE story_content END
+           story_content = CASE WHEN $12::boolean THEN $13::text ELSE story_content END,
+           file_key = COALESCE($14, file_key),
+           file_size_mb = COALESCE($15, file_size_mb),
+           file_format = COALESCE($16, file_format),
+           preview_urls = CASE WHEN $17::boolean THEN $18::jsonb ELSE preview_urls END
        WHERE id = $8 AND store_id = $9
        RETURNING id, store_id, category_id, title, description, price, original_price, file_format, file_size_mb, file_key, preview_urls, is_active, affiliate_enabled, affiliate_commission_pct, story_content, created_at`,
       [
@@ -75,6 +79,11 @@ export const productRepository = {
         fields.originalPrice ?? null,
         Boolean(fields.hasStoryContent),
         fields.storyContent ?? null,
+        fields.fileKey ?? null,
+        fields.fileSizeMb ?? null,
+        fields.fileFormat ?? null,
+        Boolean(fields.hasPreviewUrls),
+        fields.hasPreviewUrls ? JSON.stringify(fields.previewUrls || []) : null,
       ]
     );
     return res.rows[0] || null;

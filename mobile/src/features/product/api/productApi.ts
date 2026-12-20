@@ -58,6 +58,11 @@ export interface UpdateProductPayload {
   affiliate_enabled?: boolean;
   affiliate_commission_pct?: number;
   story_content?: string | null;
+  file_key?: string;
+  file_size_mb?: number;
+  file_format?: string;
+  preview_urls?: string[];
+  new_preview_base64_list?: string[];
 }
 
 export const productApi = {
@@ -72,6 +77,19 @@ export const productApi = {
 
   createProduct: (payload: CreateProductPayload) =>
     apiPost<ProductItem>('/products', payload),
+
+  extractStory: (payload: {
+    mode: 'pdf' | 'ocr';
+    file_base64?: string;
+    file_key?: string;
+    image_base64_list?: string[];
+  }) =>
+    apiPost<{
+      mode: string;
+      page_count: number;
+      story_content: string;
+      message: string;
+    }>('/products/extract-story', payload),
 
   updateProduct: (productId: string, payload: UpdateProductPayload) =>
     apiPost<ProductItem>(`/products/${productId}/update`, payload),

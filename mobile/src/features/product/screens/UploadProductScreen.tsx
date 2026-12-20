@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -29,6 +30,7 @@ import { productApi } from '../api/productApi';
 
 const CATEGORIES = [
   { id: 'pdf', label: 'PDF & E-Book' },
+  { id: 'storybook', label: 'Storybook' },
   { id: 'worksheet', label: 'Worksheet' },
   { id: 'apk', label: 'Aplikasi (.apk)' },
   { id: 'script', label: 'Script' },
@@ -36,7 +38,42 @@ const CATEGORIES = [
   { id: 'template', label: 'Template' },
 ];
 
-const FORMATS = ['PDF', 'STORYBOOK', 'APK', 'SCRIPT', 'PROMPT', 'TEMPLATE', 'ZIP'];
+const FORMATS = ['PDF', 'APK', 'SCRIPT', 'PROMPT', 'TEMPLATE', 'ZIP'];
+
+const FORMAT_ALLOWED_EXTS: Record<string, string[]> = {
+  PDF: ['pdf'],
+  APK: ['apk'],
+  ZIP: ['zip'],
+  SCRIPT: ['js', 'ts', 'py', 'php', 'html', 'css', 'json', 'sh', 'bat', 'sql', 'txt', 'zip'],
+  PROMPT: ['txt', 'md', 'pdf', 'doc', 'docx', 'json'],
+  TEMPLATE: ['pdf', 'xlsx', 'xls', 'csv', 'pptx', 'ppt', 'docx', 'doc', 'fig', 'psd', 'ai', 'zip'],
+};
+
+const FORMAT_DOCUMENT_TYPES: Record<string, string[]> = {
+  PDF: ['application/pdf'],
+  APK: ['application/vnd.android.package-archive'],
+  ZIP: ['application/zip', 'application/x-zip-compressed'],
+  SCRIPT: ['text/*', 'application/json', 'application/javascript', 'application/zip'],
+  PROMPT: ['text/*', 'application/pdf', 'application/json', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+  TEMPLATE: ['application/pdf', 'application/zip', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'],
+};
+
+function getFileExtension(name: string): string {
+  const parts = name.toLowerCase().split('.');
+  return parts.length > 1 ? parts.pop() || '' : '';
+}
+
+function isFileMatchingFormat(name: string, format: string): boolean {
+  const allowed = FORMAT_ALLOWED_EXTS[format.toUpperCase()];
+  if (!allowed || allowed.length === 0) return true;
+  const ext = getFileExtension(name);
+  return Boolean(ext && allowed.includes(ext));
+}
+
+function formatAllowedHint(format: string): string {
+  const allowed = FORMAT_ALLOWED_EXTS[format.toUpperCase()] || [];
+  return allowed.map((e) => `.${e}`).join(', ');
+}
 
 export function UploadProductScreen() {
   const navigation = useNavigation();
@@ -58,27 +95,41 @@ export function UploadProductScreen() {
   const [descFocused, setDescFocused] = useState(false);
   const [affiliateEnabled, setAffiliateEnabled] = useState(false);
   const [affiliatePct, setAffiliatePct] = useState('10');
-  const [storyContent, setStoryContent] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  const handleSelectFormat = (fmt: string) => {
+    setFileFormat(fmt);
+    if (selectedFile && !isFileMatchingFormat(selectedFile.name, fmt)) {
+      setSelectedFile(null);
+      setError(
+        `File sebelumnya tidak sesuai format ${fmt} (${formatAllowedHint(fmt)}), silakan pilih ulang.`
+      );
+    } else {
+      setError(null);
+    }
+  };
 
   const handlePickDocument = async () => {
     setError(null);
     const res = await DocumentPicker.getDocumentAsync({
+      type: FORMAT_DOCUMENT_TYPES[fileFormat] || ['*/*'],
       copyToCacheDirectory: true,
     });
     if (res.canceled || !res.assets[0]) return;
 
     const asset = res.assets[0];
+    if (!isFileMatchingFormat(asset.name, fileFormat)) {
+      const msg = `Format file tidak sesuai! Anda memilih ${fileFormat}, hanya boleh file: ${formatAllowedHint(fileFormat)}.`;
+      setError(msg);
+      Alert.alert('Format File Salah', msg);
+      return;
+    }
+
     const sizeMb = Number(((asset.size ?? 0) / (1024 * 1024)).toFixed(2));
     if (sizeMb > AppConfig.maxUploadSizeMb) {
       setError(`Ukuran file melebihi batas ${AppConfig.maxUploadSizeMb}MB.`);
       return;
-    }
-
-    const ext = asset.name.split('.').pop()?.toUpperCase();
-    if (ext && FORMATS.includes(ext)) {
-      setFileFormat(ext);
     }
 
     setSelectedFile({
@@ -169,7 +220,6 @@ export function UploadProductScreen() {
         affiliate_commission_pct: affiliateEnabled
           ? Math.min(Math.max(Number(affiliatePct || 10), 1), 50)
           : 0,
-        story_content: storyContent.trim() ? storyContent.trim() : null,
       });
       navigation.goBack();
     } catch (err) {
@@ -261,7 +311,71 @@ export function UploadProductScreen() {
             </View>
 
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>File & Gambar Preview</Text>
+              <Text style={styles.sectionTitle}>1. Pilih Kategori & Format File</Text>
+
+              <View style={styles.subGroup}>
+                <Text style={styles.subLabel}>Kategori Produk (menentukan fitur di Koleksi pembeli)</Text>
+                <View style={styles.chipWrap}>
+                  {CATEGORIES.map((cat) => {
+                    const active = cat.id === categoryId;
+                    return (
+                      <Pressable
+                        key={cat.id}
+                        onPress={() => {
+                          setCategoryId(cat.id);
+                          if (cat.id === 'storybook' && fileFormat !== 'PDF') {
+                            handleSelectFormat('PDF');
+                          }
+                        }}
+                        style={[styles.chip, active && styles.chipActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            active && styles.chipTextActive,
+                          ]}
+                        >
+                          {cat.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              <View style={styles.subGroup}>
+                <Text style={styles.subLabel}>
+                  Format File (wajib sesuai file yang diunggah)
+                </Text>
+                <View style={styles.chipWrap}>
+                  {FORMATS.map((fmt) => {
+                    const active = fmt === fileFormat;
+                    return (
+                      <Pressable
+                        key={fmt}
+                        onPress={() => handleSelectFormat(fmt)}
+                        style={[styles.chip, active && styles.chipActive]}
+                      >
+                        <Text
+                          style={[
+                            styles.chipText,
+                            active && styles.chipTextActive,
+                          ]}
+                        >
+                          {fmt}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                <Text style={[styles.pickerSub, { marginTop: 2 }]}>
+                  Ekstensi diterima: {formatAllowedHint(fileFormat)}
+                </Text>
+              </View>
+            </View>
+
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>2. Upload File & Gambar Preview</Text>
 
               <Pressable onPress={handlePickDocument} style={styles.pickerBox}>
                 <Ionicons
@@ -273,12 +387,12 @@ export function UploadProductScreen() {
                   <Text style={styles.pickerTitle} numberOfLines={1}>
                     {selectedFile
                       ? selectedFile.name
-                      : 'Pilih File Produk (PDF, .apk, script, .zip)'}
+                      : `Pilih File Produk (${fileFormat})`}
                   </Text>
                   <Text style={styles.pickerSub}>
                     {selectedFile
-                      ? `${selectedFile.sizeMb} MB • Siap diunggah ke Neon Storage`
-                      : `Maksimal ${AppConfig.maxUploadSizeMb}MB`}
+                      ? `${selectedFile.sizeMb} MB • Sesuai format ${fileFormat}`
+                      : `Hanya file ${formatAllowedHint(fileFormat)} • Maks ${AppConfig.maxUploadSizeMb}MB`}
                   </Text>
                 </View>
               </Pressable>
@@ -330,60 +444,6 @@ export function UploadProductScreen() {
             </View>
 
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Kategori & Format File</Text>
-
-              <View style={styles.subGroup}>
-                <Text style={styles.subLabel}>Kategori Produk</Text>
-                <View style={styles.chipWrap}>
-                  {CATEGORIES.map((cat) => {
-                    const active = cat.id === categoryId;
-                    return (
-                      <Pressable
-                        key={cat.id}
-                        onPress={() => setCategoryId(cat.id)}
-                        style={[styles.chip, active && styles.chipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            active && styles.chipTextActive,
-                          ]}
-                        >
-                          {cat.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={styles.subGroup}>
-                <Text style={styles.subLabel}>Format File</Text>
-                <View style={styles.chipWrap}>
-                  {FORMATS.map((fmt) => {
-                    const active = fmt === fileFormat;
-                    return (
-                      <Pressable
-                        key={fmt}
-                        onPress={() => setFileFormat(fmt)}
-                        style={[styles.chip, active && styles.chipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            active && styles.chipTextActive,
-                          ]}
-                        >
-                          {fmt}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
-            </View>
-
-            <View style={styles.sectionCard}>
               <Text style={styles.sectionTitle}>Deskripsi Produk</Text>
               <TextInput
                 value={description}
@@ -395,25 +455,6 @@ export function UploadProductScreen() {
                 multiline
                 textAlignVertical="top"
                 style={[styles.textArea, descFocused && styles.textAreaFocused]}
-              />
-            </View>
-
-            <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>
-                Teks Storybook & Suara TTS (Opsional)
-              </Text>
-              <Text style={styles.subLabel}>
-                Isi cerita yang bisa dibaca & dibacakan suara otomatis di aplikasi. Pisahkan antar halaman dengan baris baru berisi{' '}
-                <Text style={{ fontWeight: '700' }}>---</Text>
-              </Text>
-              <TextInput
-                value={storyContent}
-                onChangeText={setStoryContent}
-                placeholder={'Halaman 1: Dahulu kala di sebuah desa...\n---\nHalaman 2: Suatu hari...'}
-                placeholderTextColor={Colors.textSecondary}
-                multiline
-                textAlignVertical="top"
-                style={[styles.textArea, { minHeight: 130 }]}
               />
             </View>
 

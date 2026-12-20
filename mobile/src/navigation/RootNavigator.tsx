@@ -75,6 +75,7 @@ export type RootStackParamList = {
   CsChat: undefined;
   Affiliate: undefined;
   StorybookReader: {
+    productId?: string;
     title: string;
     storyContent: string;
     previewUrls?: string[];

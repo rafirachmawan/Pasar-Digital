@@ -13,15 +13,101 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import Svg, { Path } from 'react-native-svg';
+import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
+import { AppConfig } from '../../../core/config/appConfig';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import { useAuthStore } from '../../auth/hooks/useAuthStore';
 import { libraryApi } from '../api/libraryApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'WorksheetCanvas'>;
+
+const PdfWebView = WebView as unknown as React.ComponentType<
+  Record<string, unknown>
+>;
+
+function buildWorksheetPdfHtml(pdfUrl: string, initialPage: number): string {
+  const safeUrl = JSON.stringify(pdfUrl);
+  return `<!doctype html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { width: 100%; height: 100%; background: #FFFFFF; overflow: hidden; display: flex; align-items: center; justify-content: center; }
+    canvas { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
+    #status { font-family: sans-serif; font-size: 13px; color: #64748B; text-align: center; padding: 16px; }
+  </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+  <div id="status">Memuat lembar worksheet PDF...</div>
+  <canvas id="pdfCanvas" style="display:none;"></canvas>
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    let pdfDoc = null;
+    let rendering = false;
+    let pendingPage = null;
+    const canvas = document.getElementById('pdfCanvas');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+
+    function post(obj) {
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(JSON.stringify(obj));
+      }
+    }
+
+    async function renderPage(num) {
+      if (!pdfDoc) { pendingPage = num; return; }
+      if (num < 1) num = 1;
+      if (num > pdfDoc.numPages) num = pdfDoc.numPages;
+      if (rendering) { pendingPage = num; return; }
+      rendering = true;
+      try {
+        const page = await pdfDoc.getPage(num);
+        const vpBase = page.getViewport({ scale: 1 });
+        const targetWidth = Math.max(window.innerWidth * 2, 720);
+        const scale = targetWidth / vpBase.width;
+        const viewport = page.getViewport({ scale });
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: ctx, viewport }).promise;
+        statusEl.style.display = 'none';
+        canvas.style.display = 'block';
+        post({ type: 'rendered', page: num, numPages: pdfDoc.numPages });
+      } catch (e) {
+        statusEl.textContent = 'Worksheet PDF gagal ditampilkan.';
+        post({ type: 'error', message: String(e) });
+      } finally {
+        rendering = false;
+        if (pendingPage !== null && pendingPage !== num) {
+          const next = pendingPage;
+          pendingPage = null;
+          renderPage(next);
+        }
+      }
+    }
+
+    window.renderPage = renderPage;
+
+    pdfjsLib.getDocument(${safeUrl}).promise.then(function(doc) {
+      pdfDoc = doc;
+      post({ type: 'loaded', numPages: doc.numPages });
+      renderPage(pendingPage || ${initialPage});
+      pendingPage = null;
+    }).catch(function(err) {
+      statusEl.textContent = 'File worksheet bukan PDF.';
+      post({ type: 'error', message: String(err) });
+    });
+  </script>
+</body>
+</html>`;
+}
 
 interface Point {
   x: number;
@@ -66,15 +152,42 @@ function isNearStroke(stroke: Stroke, x: number, y: number, radius = 18): boolea
 
 export function WorksheetCanvasScreen({ route }: Props) {
   const { productId, title, previewUrls = [] } = route.params;
+  const token = useAuthStore((s) => s.token);
   const pageImages = previewUrls.length > 0 ? previewUrls : [''];
 
   const [pageIdx, setPageIdx] = useState(0);
+  const [pdfPageCount, setPdfPageCount] = useState(0);
+  const [pdfFailed, setPdfFailed] = useState(false);
   const [strokesByPage, setStrokesByPage] = useState<Record<number, Stroke[]>>({});
   const [activeStroke, setActiveStroke] = useState<Stroke | null>(null);
   const [tool, setTool] = useState<'pen' | 'eraser'>('pen');
   const [penColor, setPenColor] = useState(PEN_COLORS[1]);
   const [brushSize, setBrushSize] = useState(BRUSH_SIZES[1].value);
   const [isDownloading, setIsDownloading] = useState(false);
+
+  const webViewRef = useRef<{ injectJavaScript: (js: string) => void } | null>(null);
+  const pdfStreamUrl =
+    productId && token && Platform.OS !== 'web'
+      ? `${AppConfig.baseUrl}/entitlements/${encodeURIComponent(productId)}/pdf-stream?token=${encodeURIComponent(token)}`
+      : null;
+  const usePdfProduct = Boolean(pdfStreamUrl && !pdfFailed);
+  const totalPages = usePdfProduct
+    ? Math.max(pdfPageCount, 1)
+    : pageImages.length;
+
+  const pdfHtml = useMemo(
+    () => (pdfStreamUrl ? buildWorksheetPdfHtml(pdfStreamUrl, pageIdx + 1) : ''),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [pdfStreamUrl]
+  );
+
+  React.useEffect(() => {
+    if (usePdfProduct) {
+      webViewRef.current?.injectJavaScript(
+        `if (window.renderPage) { window.renderPage(${pageIdx + 1}); } true;`
+      );
+    }
+  }, [pageIdx, usePdfProduct]);
 
   const toolRef = useRef(tool);
   const colorRef = useRef(penColor);
@@ -312,7 +425,33 @@ export function WorksheetCanvasScreen({ route }: Props) {
       {/* Canvas Area */}
       <View style={styles.canvasOuter}>
         <View style={styles.canvasSheet} {...panResponder.panHandlers}>
-          {currentImage ? (
+          {usePdfProduct ? (
+            <View style={StyleSheet.absoluteFill} pointerEvents="none">
+              <PdfWebView
+                ref={webViewRef}
+                originWhitelist={['*']}
+                source={{ html: pdfHtml }}
+                javaScriptEnabled
+                domStorageEnabled
+                mixedContentMode="always"
+                scrollEnabled={false}
+                style={{ flex: 1, backgroundColor: '#FFFFFF' }}
+                onMessage={(event: { nativeEvent: { data: string } }) => {
+                  try {
+                    const msg = JSON.parse(event.nativeEvent.data);
+                    if (msg.type === 'loaded' && msg.numPages) {
+                      setPdfPageCount(Number(msg.numPages));
+                    } else if (msg.type === 'error') {
+                      setPdfFailed(true);
+                    }
+                  } catch {
+                    // ignore
+                  }
+                }}
+                onError={() => setPdfFailed(true)}
+              />
+            </View>
+          ) : currentImage ? (
             <Image
               source={{ uri: currentImage }}
               style={styles.worksheetImg}
@@ -407,7 +546,7 @@ export function WorksheetCanvasScreen({ route }: Props) {
           </View>
         </View>
 
-        {pageImages.length > 1 ? (
+        {totalPages > 1 ? (
           <View style={styles.pagerRow}>
             <Pressable
               onPress={() => setPageIdx((p) => Math.max(0, p - 1))}
@@ -418,16 +557,16 @@ export function WorksheetCanvasScreen({ route }: Props) {
               <Text style={styles.pagerBtnText}>Sebelumnya</Text>
             </Pressable>
             <Text style={styles.pagerText}>
-              Hal {pageIdx + 1} / {pageImages.length}
+              Hal {pageIdx + 1} / {totalPages}
             </Text>
             <Pressable
               onPress={() =>
-                setPageIdx((p) => Math.min(pageImages.length - 1, p + 1))
+                setPageIdx((p) => Math.min(totalPages - 1, p + 1))
               }
-              disabled={pageIdx >= pageImages.length - 1}
+              disabled={pageIdx >= totalPages - 1}
               style={[
                 styles.pagerBtn,
-                pageIdx >= pageImages.length - 1 && styles.disabledBtn,
+                pageIdx >= totalPages - 1 && styles.disabledBtn,
               ]}
             >
               <Text style={styles.pagerBtnText}>Berikutnya</Text>

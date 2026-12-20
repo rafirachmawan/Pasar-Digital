@@ -6,6 +6,10 @@ import {
 import { ServiceError } from '../auth/auth.service.js';
 import { notificationRepository } from '../notifications/notification.repository.js';
 import { storeRepository } from '../stores/store.repository.js';
+import {
+  extractTextPagesFromImages,
+  extractTextPagesFromPdf,
+} from './pdf_extractor.js';
 import { productRepository } from './product.repository.js';
 
 export const productService = {
@@ -202,6 +206,34 @@ export const productService = {
         ? Number(original_price)
         : null;
 
+    let finalStoryContent =
+      story_content && String(story_content).trim()
+        ? String(story_content).trim()
+        : null;
+
+    if (!finalStoryContent && (formatUpper === 'STORYBOOK' || formatUpper === 'PDF')) {
+      try {
+        let pdfBuf = null;
+        if (!providedFileKey && file_base64) {
+          pdfBuf = Buffer.from(String(file_base64), 'base64');
+        } else if (fileKey) {
+          const dlUrl = await getSignedDownloadUrl(fileKey, 120);
+          const dlRes = await fetch(dlUrl);
+          if (dlRes.ok) {
+            pdfBuf = Buffer.from(await dlRes.arrayBuffer());
+          }
+        }
+        if (pdfBuf && pdfBuf.length > 4 && pdfBuf.subarray(0, 4).toString('latin1') === '%PDF') {
+          const pages = await extractTextPagesFromPdf(pdfBuf);
+          if (pages.length > 0) {
+            finalStoryContent = pages.join('\n---\n');
+          }
+        }
+      } catch {
+        // Biarkan kosong jika bukan PDF teks atau gagal diekstrak
+      }
+    }
+
     const created = await productRepository.create({
       id,
       storeId: store.id,
@@ -218,10 +250,7 @@ export const productService = {
       affiliateCommissionPct: affiliate_enabled
         ? Math.min(Math.max(Math.round(Number(affiliate_commission_pct || 0)), 1), 50)
         : 0,
-      storyContent:
-        story_content && String(story_content).trim()
-          ? String(story_content).trim()
-          : null,
+      storyContent: finalStoryContent,
     });
 
     storeRepository
@@ -264,6 +293,90 @@ export const productService = {
         : null
       : null;
 
+    let nextFileKey = null;
+    let nextFileSizeMb = null;
+    let nextFileFormat =
+      body?.file_format !== undefined ? String(body.file_format).toUpperCase() : null;
+
+    if (body?.file_key) {
+      const normalizedKey = String(body.file_key);
+      if (!normalizedKey.startsWith(`stores/${store.id}/`)) {
+        throw new ServiceError(
+          403,
+          'Kunci file tidak valid untuk toko Anda',
+          'INVALID_FILE_KEY'
+        );
+      }
+      nextFileKey = normalizedKey;
+      nextFileSizeMb =
+        body?.file_size_mb !== undefined ? Number(body.file_size_mb) : null;
+      if (nextFileSizeMb !== null && nextFileSizeMb > 50) {
+        throw new ServiceError(
+          400,
+          'Ukuran file maksimal adalah 50MB',
+          'FILE_TOO_LARGE'
+        );
+      }
+    }
+
+    const hasPreviewUpdate =
+      Array.isArray(body?.preview_urls) ||
+      (Array.isArray(body?.new_preview_base64_list) &&
+        body.new_preview_base64_list.length > 0);
+    let nextPreviewUrls = null;
+
+    if (hasPreviewUpdate) {
+      const keptUrls = Array.isArray(body?.preview_urls)
+        ? body.preview_urls.filter((u) => typeof u === 'string' && u.trim().length > 0)
+        : [];
+      const newB64List = Array.isArray(body?.new_preview_base64_list)
+        ? body.new_preview_base64_list
+            .filter((item) => typeof item === 'string' && item.length > 0)
+            .slice(0, Math.max(0, 5 - keptUrls.length))
+        : [];
+      const uploadedUrls = await Promise.all(
+        newB64List.map(async (b64, idx) => {
+          const previewKey = `stores/${store.id}/previews/${productId}_upd_${Date.now()}_${idx}.jpg`;
+          await uploadObject(
+            previewKey,
+            Buffer.from(b64, 'base64'),
+            'image/jpeg'
+          );
+          return getSignedDownloadUrl(previewKey, 604800);
+        })
+      );
+      nextPreviewUrls = [...keptUrls, ...uploadedUrls].slice(0, 5);
+    }
+
+    let hasStoryContent = body?.story_content !== undefined;
+    let nextStoryContent =
+      hasStoryContent && String(body.story_content || '').trim()
+        ? String(body.story_content).trim()
+        : null;
+
+    if (
+      nextFileKey &&
+      !nextStoryContent &&
+      (nextFileFormat === 'STORYBOOK' || nextFileFormat === 'PDF')
+    ) {
+      try {
+        const dlUrl = await getSignedDownloadUrl(nextFileKey, 120);
+        const dlRes = await fetch(dlUrl);
+        if (dlRes.ok) {
+          const pdfBuf = Buffer.from(await dlRes.arrayBuffer());
+          if (pdfBuf.length > 4 && pdfBuf.subarray(0, 4).toString('latin1') === '%PDF') {
+            const pages = await extractTextPagesFromPdf(pdfBuf);
+            if (pages.length > 0) {
+              hasStoryContent = true;
+              nextStoryContent = pages.join('\n---\n');
+            }
+          }
+        }
+      } catch {
+        // biarkan story_content sebelumnya jika gagal ekstrak
+      }
+    }
+
     const updated = await productRepository.updateByIdAndStore(productId, store.id, {
       title: body?.title !== undefined ? String(body.title).trim() : null,
       description:
@@ -286,11 +399,13 @@ export const productService = {
         body?.affiliate_commission_pct !== undefined
           ? Math.min(Math.max(Math.round(Number(body.affiliate_commission_pct || 0)), 0), 50)
           : null,
-      hasStoryContent: body?.story_content !== undefined,
-      storyContent:
-        body?.story_content !== undefined && String(body.story_content || '').trim()
-          ? String(body.story_content).trim()
-          : null,
+      hasStoryContent,
+      storyContent: nextStoryContent,
+      fileKey: nextFileKey,
+      fileSizeMb: nextFileSizeMb,
+      fileFormat: nextFileFormat,
+      hasPreviewUrls: hasPreviewUpdate,
+      previewUrls: nextPreviewUrls,
     });
 
     if (!updated) {
@@ -359,5 +474,78 @@ export const productService = {
       rating: Math.round(rating),
       comment,
     });
+  },
+
+  async extractStoryContent(userId, body) {
+    const store = await productRepository.findStoreByUserId(userId);
+    if (!store) {
+      throw new ServiceError(
+        403,
+        'Anda harus membuka toko terlebih dahulu',
+        'STORE_REQUIRED'
+      );
+    }
+
+    const mode = body?.mode === 'ocr' ? 'ocr' : 'pdf';
+    if (mode === 'ocr') {
+      const images = Array.isArray(body?.image_base64_list)
+        ? body.image_base64_list
+        : [];
+      if (images.length === 0) {
+        throw new ServiceError(
+          400,
+          'Pilih minimal 1 gambar halaman cerita terlebih dahulu',
+          'VALIDATION_ERROR'
+        );
+      }
+      const pages = await extractTextPagesFromImages(images);
+      return {
+        mode: 'image_ocr',
+        page_count: pages.length,
+        story_content: pages.join('\n---\n'),
+        message:
+          pages.length > 0
+            ? `Berhasil memindai teks dari ${pages.length} gambar halaman.`
+            : 'Teks tidak terdeteksi di gambar. Pastikan gambar jelas atau ketik manual.',
+      };
+    }
+
+    let pdfBuffer = null;
+    if (body?.file_base64) {
+      const cleanB64 = String(body.file_base64)
+        .replace(/^data:application\/pdf;base64,/, '')
+        .trim();
+      pdfBuffer = Buffer.from(cleanB64, 'base64');
+    } else if (body?.file_key) {
+      const key = String(body.file_key);
+      if (!key.startsWith(`stores/${store.id}/`)) {
+        throw new ServiceError(403, 'Kunci file tidak valid', 'INVALID_FILE_KEY');
+      }
+      const url = await getSignedDownloadUrl(key, 120);
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new ServiceError(502, 'Gagal mengunduh file PDF untuk diekstrak', 'PDF_FETCH_ERROR');
+      }
+      pdfBuffer = Buffer.from(await res.arrayBuffer());
+    }
+
+    if (!pdfBuffer || pdfBuffer.length === 0) {
+      throw new ServiceError(
+        400,
+        'Pilih file PDF terlebih dahulu untuk mengekstrak teks',
+        'VALIDATION_ERROR'
+      );
+    }
+
+    const pages = await extractTextPagesFromPdf(pdfBuffer);
+    return {
+      mode: 'pdf_text',
+      page_count: pages.length,
+      story_content: pages.join('\n---\n'),
+      message:
+        pages.length > 0
+          ? `Berhasil mengekstrak ${pages.length} halaman teks dari PDF.`
+          : 'PDF ini tidak memiliki lapisan teks (kemungkinan bergambar). Gunakan tombol Scan Teks dari Gambar (OCR).',
+    };
   },
 };

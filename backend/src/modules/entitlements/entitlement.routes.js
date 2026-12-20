@@ -29,4 +29,24 @@ export function registerEntitlementRoutes(router) {
       handleErr(res, err);
     }
   });
+
+  router.get('/api/entitlements/:productId/pdf-stream', async ({ req, params, query, res }) => {
+    if (!req.headers.authorization && query?.token) {
+      req.headers.authorization = `Bearer ${String(query.token)}`;
+    }
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    try {
+      const pdfBytes = await entitlementService.fetchEntitledPdfBytes(user.id, params.productId);
+      res.writeHead(200, {
+        'Content-Type': 'application/pdf',
+        'Content-Length': pdfBytes.length,
+        'Access-Control-Allow-Origin': '*',
+        'Cache-Control': 'private, max-age=300',
+      });
+      res.end(pdfBytes);
+    } catch (err) {
+      handleErr(res, err);
+    }
+  });
 }

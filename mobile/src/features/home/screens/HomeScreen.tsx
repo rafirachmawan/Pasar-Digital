@@ -45,6 +45,7 @@ import { HomeNavbar } from "./components/HomeNavbar";
 const CATEGORY_ICONS: Record<string, keyof typeof Ionicons.glyphMap> = {
   all: "flash-outline",
   pdf: "book-outline",
+  storybook: "volume-high-outline",
   worksheet: "document-text-outline",
   apk: "phone-portrait-outline",
   script: "code-slash-outline",

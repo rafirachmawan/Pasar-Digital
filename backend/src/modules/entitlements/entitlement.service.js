@@ -52,4 +52,21 @@ export const entitlementService = {
       expires_at: expiresAt,
     };
   },
+
+  async fetchEntitledPdfBytes(userId, productId) {
+    const product = await entitlementRepository.findEntitledProduct(userId, productId);
+    if (!product) {
+      throw new ServiceError(
+        403,
+        'Anda tidak memiliki hak akses untuk produk ini',
+        'FORBIDDEN_ENTITLEMENT'
+      );
+    }
+    const signedUrl = await getSignedDownloadUrl(product.file_key, 120);
+    const res = await fetch(signedUrl);
+    if (!res.ok) {
+      throw new ServiceError(502, 'Gagal mengambil file PDF dari storage', 'PDF_FETCH_ERROR');
+    }
+    return Buffer.from(await res.arrayBuffer());
+  },
 };

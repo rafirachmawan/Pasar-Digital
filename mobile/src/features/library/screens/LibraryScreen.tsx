@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   Linking,
   Platform,
   Pressable,
@@ -205,14 +206,29 @@ export function LibraryScreen() {
           />
         }
         renderItem={({ item }) => {
-          const hasStory = Boolean(
-            item.product.story_content && item.product.story_content.trim()
-          );
-          const isWorksheet =
-            item.product.category_id === 'worksheet' ||
-            item.product.file_format?.toUpperCase() === 'WORKSHEET';
+          const catId = (item.product.category_id || '').toLowerCase();
+          const fmt = (item.product.file_format || '').toUpperCase();
+          const isWorksheet = catId === 'worksheet' || fmt === 'WORKSHEET';
+          const isStorybook = !isWorksheet && (catId === 'storybook' || fmt === 'STORYBOOK');
+          const isPdf = !isWorksheet && !isStorybook && fmt === 'PDF';
+          const thumbnailUrl = item.product.preview_urls?.[0] || null;
           return (
             <View style={styles.card}>
+              {thumbnailUrl ? (
+                <Image
+                  source={{ uri: thumbnailUrl }}
+                  style={styles.thumbnail}
+                  resizeMode="cover"
+                />
+              ) : (
+                <View style={[styles.thumbnail, styles.thumbnailFallback]}>
+                  <Ionicons
+                    name={isStorybook ? 'book-outline' : 'document-text-outline'}
+                    size={26}
+                    color={Colors.primary}
+                  />
+                </View>
+              )}
               <View style={styles.cardLeft}>
                 <View style={styles.metaRow}>
                   <FormatBadge format={item.product.file_format} accent />
@@ -225,12 +241,14 @@ export function LibraryScreen() {
                   {item.product.store_name}
                 </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
-                  {hasStory ? (
+                  {isStorybook || isPdf ? (
                     <Pressable
                       onPress={() =>
                         navigation.navigate('StorybookReader', {
+                          productId: item.product.id,
                           title: item.product.title,
-                          storyContent: item.product.story_content || '',
+                          storyContent:
+                            item.product.story_content?.trim() || '',
                           previewUrls: item.product.preview_urls,
                           storeName: item.product.store_name,
                         })
@@ -246,7 +264,7 @@ export function LibraryScreen() {
                       }}
                     >
                       <Ionicons
-                        name="volume-high-outline"
+                        name={isStorybook ? 'volume-high-outline' : 'document-text-outline'}
                         size={14}
                         color={Colors.primary}
                       />
@@ -257,7 +275,7 @@ export function LibraryScreen() {
                           color: Colors.primaryDark,
                         }}
                       >
-                        Baca & Dengarkan
+                        {isStorybook ? 'Baca & Dengarkan' : 'Baca PDF'}
                       </Text>
                     </Pressable>
                   ) : null}
@@ -445,6 +463,20 @@ const styles = StyleSheet.create({
     borderColor: '#F1F5F9',
     padding: Spacing.md,
     ...Shadows.card,
+  },
+  thumbnail: {
+    width: 68,
+    height: 68,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  thumbnailFallback: {
+    backgroundColor: Colors.primaryLight,
+    borderColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   cardLeft: {
     flex: 1,
