@@ -25,9 +25,12 @@ import { CheckoutScreen } from '../features/checkout/screens/CheckoutScreen';
 import { ProductItem } from '../features/home/api/homeTypes';
 import { HomeScreen } from '../features/home/screens/HomeScreen';
 import { LibraryScreen } from '../features/library/screens/LibraryScreen';
+import { StorybookReaderScreen } from '../features/library/screens/StorybookReaderScreen';
+import { WorksheetCanvasScreen } from '../features/library/screens/WorksheetCanvasScreen';
 import { NotificationsScreen } from '../features/notifications/screens/NotificationsScreen';
 import { OrderHistoryScreen } from '../features/orders/screens/OrderHistoryScreen';
 import { PriorityPromoScreen } from '../features/priority_promo/screens/PriorityPromoScreen';
+import { PrivacyPolicyScreen } from '../features/privacy/screens/PrivacyPolicyScreen';
 import { EditProductScreen } from '../features/product/screens/EditProductScreen';
 import { ProductDetailScreen } from '../features/product/screens/ProductDetailScreen';
 import { UploadProductScreen } from '../features/product/screens/UploadProductScreen';
@@ -71,6 +74,18 @@ export type RootStackParamList = {
   };
   CsChat: undefined;
   Affiliate: undefined;
+  StorybookReader: {
+    title: string;
+    storyContent: string;
+    previewUrls?: string[];
+    storeName?: string;
+  };
+  WorksheetCanvas: {
+    productId: string;
+    title: string;
+    previewUrls?: string[];
+  };
+  PrivacyPolicy: undefined;
 };
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -265,6 +280,21 @@ export function RootNavigator() {
             name="Affiliate"
             component={AffiliateScreen}
             options={{ title: 'Program Affiliate' }}
+          />
+          <Stack.Screen
+            name="StorybookReader"
+            component={StorybookReaderScreen}
+            options={{ title: 'Storybook' }}
+          />
+          <Stack.Screen
+            name="WorksheetCanvas"
+            component={WorksheetCanvasScreen}
+            options={{ title: 'Lembar Worksheet' }}
+          />
+          <Stack.Screen
+            name="PrivacyPolicy"
+            component={PrivacyPolicyScreen}
+            options={{ title: 'Kebijakan Privasi' }}
           />
           <Stack.Screen
             name="ChatRoom"

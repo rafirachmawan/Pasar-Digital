@@ -10,6 +10,7 @@ import { registerOrderRoutes } from './modules/orders/order.routes.js';
 import { registerEntitlementRoutes } from './modules/entitlements/entitlement.routes.js';
 import { registerWalletRoutes } from './modules/wallet/wallet.routes.js';
 import { registerPriorityRoutes } from './modules/priority/priority.routes.js';
+import { registerPrivacyRoutes } from './modules/privacy/privacy.routes.js';
 import { registerWishlistRoutes } from './modules/wishlist/wishlist.routes.js';
 import { registerNotificationRoutes } from './modules/notifications/notification.routes.js';
 import { registerChatRoutes } from './modules/chats/chat.routes.js';
@@ -42,6 +43,7 @@ export function createRouter() {
   registerEntitlementRoutes(router);
   registerWalletRoutes(router);
   registerPriorityRoutes(router);
+  registerPrivacyRoutes(router);
   registerWishlistRoutes(router);
   registerNotificationRoutes(router);
   registerChatRoutes(router);

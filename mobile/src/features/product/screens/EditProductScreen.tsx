@@ -63,6 +63,7 @@ export function EditProductScreen({ route, navigation }: Props) {
         : 10
     )
   );
+  const [storyContent, setStoryContent] = useState(product.story_content ?? '');
   const [error, setError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
@@ -123,6 +124,7 @@ export function EditProductScreen({ route, navigation }: Props) {
         affiliate_commission_pct: affiliateEnabled
           ? Math.min(Math.max(Number(affiliatePct || 10), 1), 50)
           : 0,
+        story_content: storyContent.trim() ? storyContent.trim() : null,
       });
       navigation.goBack();
     } catch (err) {
@@ -236,6 +238,22 @@ export function EditProductScreen({ route, navigation }: Props) {
                 multiline
                 style={styles.textArea}
                 placeholder="Deskripsi produk digital..."
+                placeholderTextColor={Colors.textSecondary}
+              />
+
+              <Text style={styles.label}>
+                Teks Storybook & Suara TTS (Opsional)
+              </Text>
+              <Text style={styles.switchSub}>
+                Pisahkan antar halaman cerita dengan baris baru berisi ---
+              </Text>
+              <TextInput
+                value={storyContent}
+                onChangeText={setStoryContent}
+                multiline
+                textAlignVertical="top"
+                style={[styles.textArea, { minHeight: 130 }]}
+                placeholder={'Halaman 1: Dahulu kala...\n---\nHalaman 2: Kemudian...'}
                 placeholderTextColor={Colors.textSecondary}
               />
 

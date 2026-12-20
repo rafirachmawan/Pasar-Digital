@@ -36,7 +36,7 @@ const CATEGORIES = [
   { id: 'template', label: 'Template' },
 ];
 
-const FORMATS = ['PDF', 'APK', 'SCRIPT', 'PROMPT', 'TEMPLATE', 'ZIP'];
+const FORMATS = ['PDF', 'STORYBOOK', 'APK', 'SCRIPT', 'PROMPT', 'TEMPLATE', 'ZIP'];
 
 export function UploadProductScreen() {
   const navigation = useNavigation();
@@ -58,6 +58,7 @@ export function UploadProductScreen() {
   const [descFocused, setDescFocused] = useState(false);
   const [affiliateEnabled, setAffiliateEnabled] = useState(false);
   const [affiliatePct, setAffiliatePct] = useState('10');
+  const [storyContent, setStoryContent] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -168,6 +169,7 @@ export function UploadProductScreen() {
         affiliate_commission_pct: affiliateEnabled
           ? Math.min(Math.max(Number(affiliatePct || 10), 1), 50)
           : 0,
+        story_content: storyContent.trim() ? storyContent.trim() : null,
       });
       navigation.goBack();
     } catch (err) {
@@ -393,6 +395,25 @@ export function UploadProductScreen() {
                 multiline
                 textAlignVertical="top"
                 style={[styles.textArea, descFocused && styles.textAreaFocused]}
+              />
+            </View>
+
+            <View style={styles.sectionCard}>
+              <Text style={styles.sectionTitle}>
+                Teks Storybook & Suara TTS (Opsional)
+              </Text>
+              <Text style={styles.subLabel}>
+                Isi cerita yang bisa dibaca & dibacakan suara otomatis di aplikasi. Pisahkan antar halaman dengan baris baru berisi{' '}
+                <Text style={{ fontWeight: '700' }}>---</Text>
+              </Text>
+              <TextInput
+                value={storyContent}
+                onChangeText={setStoryContent}
+                placeholder={'Halaman 1: Dahulu kala di sebuah desa...\n---\nHalaman 2: Suatu hari...'}
+                placeholderTextColor={Colors.textSecondary}
+                multiline
+                textAlignVertical="top"
+                style={[styles.textArea, { minHeight: 130 }]}
               />
             </View>
 

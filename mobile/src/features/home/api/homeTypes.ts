@@ -28,6 +28,8 @@ export interface ProductItem {
   is_active?: boolean;
   affiliate_enabled?: boolean;
   affiliate_commission_pct?: number;
+  story_content?: string | null;
+  has_story?: boolean;
   sold_count?: number;
   rating_avg?: number | null;
   review_count?: number;

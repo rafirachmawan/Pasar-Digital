@@ -441,6 +441,59 @@ export function ProductDetailScreen({ route, navigation }: Props) {
                 <Text style={styles.specChipValueHighlight}>Permanen</Text>
               </View>
             </View>
+            {product.has_story ? (
+              <View
+                style={{
+                  marginTop: 10,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  backgroundColor: Colors.primaryLight,
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                }}
+              >
+                <Ionicons name="book-outline" size={16} color={Colors.primary} />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '600',
+                    color: Colors.primaryDark,
+                    flex: 1,
+                  }}
+                >
+                  Mendukung Pembaca Storybook + Suara (Text-to-Speech)
+                </Text>
+              </View>
+            ) : null}
+            {product.category_id === 'worksheet' ||
+            product.file_format?.toUpperCase() === 'WORKSHEET' ? (
+              <View
+                style={{
+                  marginTop: 10,
+                  flexDirection: 'row',
+                  alignItems: 'center',
+                  gap: 8,
+                  backgroundColor: '#FEF3C7',
+                  borderRadius: 10,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                }}
+              >
+                <Ionicons name="pencil-outline" size={16} color="#B45309" />
+                <Text
+                  style={{
+                    fontSize: 12,
+                    fontWeight: '600',
+                    color: '#92400E',
+                    flex: 1,
+                  }}
+                >
+                  Bisa dioret-oret langsung, hapus/reset, & diunduh di aplikasi
+                </Text>
+              </View>
+            ) : null}
           </View>
 
           {/* Description Card */}

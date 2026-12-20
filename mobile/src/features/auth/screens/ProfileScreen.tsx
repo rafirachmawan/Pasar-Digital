@@ -64,6 +64,15 @@ export function ProfileScreen() {
               onPress={() => navigation.navigate('Login')}
             />
           </View>
+          <Pressable
+            onPress={() => navigation.navigate('PrivacyPolicy')}
+            style={{ marginTop: 14, flexDirection: 'row', alignItems: 'center', gap: 5 }}
+          >
+            <Ionicons name="shield-checkmark-outline" size={14} color={Colors.primary} />
+            <Text style={{ fontSize: 12.5, fontWeight: '600', color: Colors.primary }}>
+              Kebijakan Privasi Digimart
+            </Text>
+          </Pressable>
         </View>
       </SafeAreaView>
     );
@@ -452,6 +461,35 @@ export function ProfileScreen() {
                 <Text style={styles.menuTitle}>Program Affiliate</Text>
                 <Text style={styles.menuSub}>
                   Bagikan kode produk & dapatkan komisi otomatis
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              onPress={() => navigation.navigate('PrivacyPolicy')}
+              style={({ pressed }) => [
+                styles.menuRow,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.menuIconBox}>
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={19}
+                  color={Colors.primary}
+                />
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Kebijakan Privasi</Text>
+                <Text style={styles.menuSub}>
+                  Lihat & bagikan tautan kebijakan privasi Digimart
                 </Text>
               </View>
               <Ionicons

@@ -36,6 +36,7 @@ export const productService = {
       is_active: row.is_active,
       affiliate_enabled: Boolean(row.affiliate_enabled),
       affiliate_commission_pct: Number(row.affiliate_commission_pct || 0),
+      has_story: Boolean(row.has_story),
       created_at: row.created_at,
       sold_count: row.sold_count ?? 0,
       rating_avg: row.rating_avg ?? null,
@@ -112,6 +113,7 @@ export const productService = {
       preview_base64_list,
       affiliate_enabled,
       affiliate_commission_pct,
+      story_content,
     } = body;
 
     if (!title || !price || !category_id || !file_format) {
@@ -216,6 +218,10 @@ export const productService = {
       affiliateCommissionPct: affiliate_enabled
         ? Math.min(Math.max(Math.round(Number(affiliate_commission_pct || 0)), 1), 50)
         : 0,
+      storyContent:
+        story_content && String(story_content).trim()
+          ? String(story_content).trim()
+          : null,
     });
 
     storeRepository
@@ -279,6 +285,11 @@ export const productService = {
       affiliateCommissionPct:
         body?.affiliate_commission_pct !== undefined
           ? Math.min(Math.max(Math.round(Number(body.affiliate_commission_pct || 0)), 0), 50)
+          : null,
+      hasStoryContent: body?.story_content !== undefined,
+      storyContent:
+        body?.story_content !== undefined && String(body.story_content || '').trim()
+          ? String(body.story_content).trim()
           : null,
     });
 

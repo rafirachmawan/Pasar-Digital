@@ -26,6 +26,7 @@ export interface CreateProductPayload {
   preview_base64_list?: string[];
   affiliate_enabled?: boolean;
   affiliate_commission_pct?: number;
+  story_content?: string | null;
 }
 
 export interface PresignUploadResponse {
@@ -56,6 +57,7 @@ export interface UpdateProductPayload {
   is_active?: boolean;
   affiliate_enabled?: boolean;
   affiliate_commission_pct?: number;
+  story_content?: string | null;
 }
 
 export const productApi = {

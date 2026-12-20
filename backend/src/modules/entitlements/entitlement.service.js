@@ -24,6 +24,8 @@ export const entitlementService = {
         file_size_mb: row.file_size_mb,
         file_key: row.file_key,
         preview_urls: row.preview_urls,
+        story_content: row.story_content || null,
+        has_story: Boolean(row.story_content && String(row.story_content).trim()),
       },
     }));
   },

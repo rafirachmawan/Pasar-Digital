@@ -204,37 +204,118 @@ export function LibraryScreen() {
             subtitle="Produk digital yang sudah Anda beli akan tersimpan permanen di sini."
           />
         }
-        renderItem={({ item }) => (
-          <View style={styles.card}>
-            <View style={styles.cardLeft}>
-              <View style={styles.metaRow}>
-                <FormatBadge format={item.product.file_format} accent />
-                <Text style={styles.date}>{formatShortDate(item.granted_at)}</Text>
+        renderItem={({ item }) => {
+          const hasStory = Boolean(
+            item.product.story_content && item.product.story_content.trim()
+          );
+          const isWorksheet =
+            item.product.category_id === 'worksheet' ||
+            item.product.file_format?.toUpperCase() === 'WORKSHEET';
+          return (
+            <View style={styles.card}>
+              <View style={styles.cardLeft}>
+                <View style={styles.metaRow}>
+                  <FormatBadge format={item.product.file_format} accent />
+                  <Text style={styles.date}>{formatShortDate(item.granted_at)}</Text>
+                </View>
+                <Text style={styles.title} numberOfLines={2}>
+                  {item.product.title}
+                </Text>
+                <Text style={styles.store} numberOfLines={1}>
+                  {item.product.store_name}
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 6 }}>
+                  {hasStory ? (
+                    <Pressable
+                      onPress={() =>
+                        navigation.navigate('StorybookReader', {
+                          title: item.product.title,
+                          storyContent: item.product.story_content || '',
+                          previewUrls: item.product.preview_urls,
+                          storeName: item.product.store_name,
+                        })
+                      }
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: Radius.pill,
+                        backgroundColor: Colors.primaryLight,
+                      }}
+                    >
+                      <Ionicons
+                        name="volume-high-outline"
+                        size={14}
+                        color={Colors.primary}
+                      />
+                      <Text
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: '700',
+                          color: Colors.primaryDark,
+                        }}
+                      >
+                        Baca & Dengarkan
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  {isWorksheet ? (
+                    <Pressable
+                      onPress={() =>
+                        navigation.navigate('WorksheetCanvas', {
+                          productId: item.product.id,
+                          title: item.product.title,
+                          previewUrls: item.product.preview_urls,
+                        })
+                      }
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 5,
+                        paddingHorizontal: 10,
+                        paddingVertical: 5,
+                        borderRadius: Radius.pill,
+                        backgroundColor: '#FEF3C7',
+                      }}
+                    >
+                      <Ionicons
+                        name="pencil-outline"
+                        size={14}
+                        color="#B45309"
+                      />
+                      <Text
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: '700',
+                          color: '#B45309',
+                        }}
+                      >
+                        Kerjakan / Oret
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
               </View>
-              <Text style={styles.title} numberOfLines={2}>
-                {item.product.title}
-              </Text>
-              <Text style={styles.store} numberOfLines={1}>
-                {item.product.store_name}
-              </Text>
+              <Pressable
+                onPress={() => handleDownload(item.product.id)}
+                disabled={downloadingId === item.product.id}
+                style={styles.accessBtn}
+              >
+                {downloadingId === item.product.id ? (
+                  <ActivityIndicator size="small" color={Colors.onPrimary} />
+                ) : (
+                  <Ionicons
+                    name="download-outline"
+                    size={20}
+                    color={Colors.onPrimary}
+                  />
+                )}
+              </Pressable>
             </View>
-            <Pressable
-              onPress={() => handleDownload(item.product.id)}
-              disabled={downloadingId === item.product.id}
-              style={styles.accessBtn}
-            >
-              {downloadingId === item.product.id ? (
-                <ActivityIndicator size="small" color={Colors.onPrimary} />
-              ) : (
-                <Ionicons
-                  name="download-outline"
-                  size={20}
-                  color={Colors.onPrimary}
-                />
-              )}
-            </Pressable>
-          </View>
-        )}
+          );
+        }}
       />
     </SafeAreaView>
   );
