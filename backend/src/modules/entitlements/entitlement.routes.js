@@ -37,14 +37,33 @@ export function registerEntitlementRoutes(router) {
     const user = await requireAuth(req, res);
     if (!user) return;
     try {
-      const pdfBytes = await entitlementService.fetchEntitledPdfBytes(user.id, params.productId);
+      const fileBytes = await entitlementService.fetchEntitledPdfBytes(user.id, params.productId);
+      let contentType = 'application/pdf';
+      if (fileBytes.length >= 4) {
+        if (fileBytes[0] === 0xff && fileBytes[1] === 0xd8 && fileBytes[2] === 0xff) {
+          contentType = 'image/jpeg';
+        } else if (
+          fileBytes[0] === 0x89 &&
+          fileBytes[1] === 0x50 &&
+          fileBytes[2] === 0x4e &&
+          fileBytes[3] === 0x47
+        ) {
+          contentType = 'image/png';
+        } else if (
+          fileBytes.length >= 12 &&
+          fileBytes.subarray(0, 4).toString('ascii') === 'RIFF' &&
+          fileBytes.subarray(8, 12).toString('ascii') === 'WEBP'
+        ) {
+          contentType = 'image/webp';
+        }
+      }
       res.writeHead(200, {
-        'Content-Type': 'application/pdf',
-        'Content-Length': pdfBytes.length,
+        'Content-Type': contentType,
+        'Content-Length': fileBytes.length,
         'Access-Control-Allow-Origin': '*',
         'Cache-Control': 'private, max-age=300',
       });
-      res.end(pdfBytes);
+      res.end(fileBytes);
     } catch (err) {
       handleErr(res, err);
     }

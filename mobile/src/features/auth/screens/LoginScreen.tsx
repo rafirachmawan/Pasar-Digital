@@ -169,7 +169,8 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
         <KeyboardAvoidingView
           style={styles.flex}
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+          keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 12}
         >
           <ScrollView
             contentContainerStyle={styles.scrollContent}

@@ -43,6 +43,7 @@ const CATEGORIES = [
 
 const FORMAT_ALLOWED_EXTS: Record<string, string[]> = {
   PDF: ['pdf'],
+  GAMBAR: ['jpg', 'jpeg', 'png', 'webp'],
   APK: ['apk'],
   ZIP: ['zip'],
   SCRIPT: ['js', 'ts', 'py', 'php', 'html', 'css', 'json', 'sh', 'bat', 'sql', 'txt', 'zip'],
@@ -52,6 +53,7 @@ const FORMAT_ALLOWED_EXTS: Record<string, string[]> = {
 
 const FORMAT_DOCUMENT_TYPES: Record<string, string[]> = {
   PDF: ['application/pdf'],
+  GAMBAR: ['image/*'],
   APK: ['application/vnd.android.package-archive'],
   ZIP: ['application/zip', 'application/x-zip-compressed'],
   SCRIPT: ['text/*', 'application/json', 'application/javascript', 'application/zip'],
@@ -270,7 +272,8 @@ export function EditProductScreen({ route, navigation }: Props) {
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 90 : 80}
       >
         <ScrollView
           contentContainerStyle={styles.scrollContent}

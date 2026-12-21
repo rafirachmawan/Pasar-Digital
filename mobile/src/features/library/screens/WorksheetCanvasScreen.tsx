@@ -101,8 +101,24 @@ function buildWorksheetPdfHtml(pdfUrl: string, initialPage: number): string {
       renderPage(pendingPage || ${initialPage});
       pendingPage = null;
     }).catch(function(err) {
-      statusEl.textContent = 'File worksheet bukan PDF.';
-      post({ type: 'error', message: String(err) });
+      // Fallback: render directly as image if the uploaded worksheet is a JPEG/PNG/WEBP
+      const img = document.createElement('img');
+      img.style.maxWidth = '100%';
+      img.style.maxHeight = '100%';
+      img.style.width = 'auto';
+      img.style.height = 'auto';
+      img.style.objectFit = 'contain';
+      img.style.display = 'block';
+      img.onload = function() {
+        statusEl.style.display = 'none';
+        post({ type: 'loaded', numPages: 1 });
+      };
+      img.onerror = function() {
+        statusEl.textContent = 'File worksheet gagal ditampilkan.';
+        post({ type: 'error', message: String(err) });
+      };
+      img.src = ${safeUrl};
+      document.body.appendChild(img);
     });
   </script>
 </body>

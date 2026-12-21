@@ -18,6 +18,7 @@
     },
     "android": {
       "package": "com.digimart.app",
+      "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
         "backgroundColor": "#08101D",
         "foregroundImage": "./assets/android-icon-foreground.png"
