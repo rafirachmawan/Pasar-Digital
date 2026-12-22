@@ -298,6 +298,8 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
       <Modal
         visible={showDemoModal}
         transparent
+        statusBarTranslucent
+        navigationBarTranslucent
         animationType="fade"
         onRequestClose={() => setShowDemoModal(false)}
       >
@@ -307,48 +309,113 @@ export function LoginScreen({ onSuccess, onBack }: LoginScreenProps) {
         >
           <Pressable style={styles.modalCard} onPress={() => {}}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Pilih Akun Toko</Text>
-              <Pressable onPress={() => setShowDemoModal(false)} hitSlop={8}>
-                <Ionicons name="close" size={20} color="#94A3B8" />
+              <View style={styles.modalHeaderLeft}>
+                <View style={styles.modalHeaderIcon}>
+                  <Ionicons name="storefront" size={18} color="#60A5FA" />
+                </View>
+                <View style={styles.modalHeaderText}>
+                  <Text style={styles.modalTitle}>Pilih Akun Demo Toko</Text>
+                  <Text style={styles.modalSubtitle}>
+                    Ketuk salah satu toko untuk langsung masuk
+                  </Text>
+                </View>
+              </View>
+              <Pressable
+                style={styles.modalCloseBtn}
+                onPress={() => setShowDemoModal(false)}
+                hitSlop={8}
+              >
+                <Ionicons name="close" size={18} color="#CBD5E1" />
               </Pressable>
             </View>
-            <Text style={styles.modalSub}>
-              Login cepat ke toko yang tersedia, atau gunakan password default:{' '}
-              <Text style={styles.modalCode}>digimart123</Text>
-            </Text>
+
+            <View style={styles.passwordBanner}>
+              <View style={styles.passwordBannerLeft}>
+                <Ionicons name="key-outline" size={15} color="#93C5FD" />
+                <Text style={styles.passwordBannerLabel}>Password default</Text>
+              </View>
+              <View style={styles.passwordPill}>
+                <Text style={styles.passwordPillText}>digimart123</Text>
+              </View>
+            </View>
 
             <View style={styles.accountList}>
-              {DEMO_STORE_ACCOUNTS.map((acc) => (
-                <Pressable
-                  key={acc.email}
-                  style={({ pressed }) => [
-                    styles.accountItem,
-                    pressed && styles.accountItemPressed,
-                  ]}
-                  onPress={() => {
-                    setShowDemoModal(false);
-                    setEmail(acc.email);
-                    loginDemo(acc.email, acc.name).then((ok) => {
-                      if (ok) onSuccess?.();
-                    });
-                  }}
-                >
-                  <View style={styles.accountIcon}>
-                    <Ionicons
-                      name="storefront-outline"
-                      size={18}
-                      color="#60A5FA"
-                    />
-                  </View>
-                  <View style={styles.accountInfo}>
-                    <Text style={styles.accountStore}>{acc.storeName}</Text>
-                    <Text style={styles.accountEmail}>{acc.email}</Text>
-                    <Text style={styles.accountSub}>{acc.subtitle}</Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color="#64748B" />
-                </Pressable>
-              ))}
+              {DEMO_STORE_ACCOUNTS.map((acc, idx) => {
+                const avatarThemes = [
+                  { bg: 'rgba(59, 130, 246, 0.2)', border: 'rgba(96, 165, 250, 0.45)', color: '#60A5FA' },
+                  { bg: 'rgba(16, 185, 129, 0.18)', border: 'rgba(52, 211, 153, 0.4)', color: '#34D399' },
+                  { bg: 'rgba(139, 92, 246, 0.2)', border: 'rgba(167, 139, 250, 0.45)', color: '#A78BFA' },
+                ];
+                const theme = avatarThemes[idx % avatarThemes.length];
+                const initials = acc.storeName
+                  .split(' ')
+                  .slice(0, 2)
+                  .map((w) => w[0])
+                  .join('')
+                  .toUpperCase();
+
+                return (
+                  <Pressable
+                    key={acc.email}
+                    style={({ pressed }) => [
+                      styles.accountItem,
+                      pressed && styles.accountItemPressed,
+                    ]}
+                    onPress={() => {
+                      setShowDemoModal(false);
+                      setEmail(acc.email);
+                      loginDemo(acc.email, acc.name).then((ok) => {
+                        if (ok) onSuccess?.();
+                      });
+                    }}
+                  >
+                    <View
+                      style={[
+                        styles.accountIcon,
+                        {
+                          backgroundColor: theme.bg,
+                          borderColor: theme.border,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.accountInitials, { color: theme.color }]}>
+                        {initials}
+                      </Text>
+                    </View>
+                    <View style={styles.accountInfo}>
+                      <View style={styles.accountTitleRow}>
+                        <Text style={styles.accountStore} numberOfLines={1}>
+                          {acc.storeName}
+                        </Text>
+                      </View>
+                      <Text style={styles.accountEmail} numberOfLines={1}>
+                        {acc.email}
+                      </Text>
+                      <Text style={styles.accountSub} numberOfLines={1}>
+                        {acc.subtitle}
+                      </Text>
+                    </View>
+                    <View style={styles.accountArrow}>
+                      <Ionicons
+                        name="arrow-forward"
+                        size={15}
+                        color="#93C5FD"
+                      />
+                    </View>
+                  </Pressable>
+                );
+              })}
             </View>
+
+            <Pressable
+              style={({ pressed }) => [
+                styles.modalFooterBtn,
+                pressed && styles.accountItemPressed,
+              ]}
+              onPress={() => setShowDemoModal(false)}
+            >
+              <Text style={styles.modalFooterBtnText}>Tutup</Text>
+            </Pressable>
           </Pressable>
         </Pressable>
       </Modal>
@@ -484,64 +551,140 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(2, 6, 23, 0.78)',
+    backgroundColor: 'rgba(2, 6, 23, 0.8)',
     justifyContent: 'center',
+    alignItems: 'center',
     padding: Spacing.lg,
   },
   modalCard: {
+    width: '100%',
+    maxWidth: 400,
     backgroundColor: '#0F172A',
-    borderRadius: 20,
+    borderRadius: 24,
     borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.25)',
-    padding: Spacing.lg,
-    gap: Spacing.md,
+    borderColor: 'rgba(148, 163, 184, 0.22)',
+    padding: 20,
+    gap: 14,
   },
   modalHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
+  },
+  modalHeaderLeft: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  modalHeaderIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: 'rgba(59, 130, 246, 0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(96, 165, 250, 0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalHeaderText: {
+    flex: 1,
+    gap: 2,
   },
   modalTitle: {
-    fontSize: 17,
-    fontWeight: '700',
-    color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '800',
+    color: '#F8FAFC',
+    letterSpacing: -0.2,
   },
-  modalSub: {
-    fontSize: 12,
-    lineHeight: 18,
+  modalSubtitle: {
+    fontSize: 11.5,
     color: '#94A3B8',
   },
-  modalCode: {
-    color: '#93C5FD',
+  modalCloseBtn: {
+    width: 32,
+    height: 32,
+    borderRadius: 16,
+    backgroundColor: 'rgba(30, 41, 59, 0.9)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  passwordBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    backgroundColor: 'rgba(37, 99, 235, 0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(96, 165, 250, 0.24)',
+  },
+  passwordBannerLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  passwordBannerLabel: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#CBD5E1',
+  },
+  passwordPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 8,
+    backgroundColor: 'rgba(15, 23, 42, 0.85)',
+    borderWidth: 1,
+    borderColor: 'rgba(147, 197, 253, 0.3)',
+  },
+  passwordPillText: {
+    fontSize: 12,
     fontWeight: '700',
+    color: '#93C5FD',
+    letterSpacing: 0.4,
   },
   accountList: {
-    gap: Spacing.sm,
+    gap: 10,
   },
   accountItem: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.md,
-    padding: Spacing.md,
-    borderRadius: 14,
-    backgroundColor: 'rgba(30, 41, 59, 0.72)',
+    gap: 12,
+    padding: 13,
+    borderRadius: 16,
+    backgroundColor: 'rgba(30, 41, 59, 0.65)',
     borderWidth: 1,
-    borderColor: 'rgba(148, 163, 184, 0.18)',
+    borderColor: 'rgba(148, 163, 184, 0.16)',
   },
   accountItemPressed: {
-    opacity: 0.8,
+    opacity: 0.82,
+    transform: [{ scale: 0.99 }],
   },
   accountIcon: {
-    width: 38,
-    height: 38,
-    borderRadius: 12,
-    backgroundColor: 'rgba(37, 99, 235, 0.18)',
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  accountInitials: {
+    fontSize: 14,
+    fontWeight: '800',
+    letterSpacing: 0.4,
   },
   accountInfo: {
     flex: 1,
     gap: 2,
+  },
+  accountTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
   },
   accountStore: {
     fontSize: 14,
@@ -550,10 +693,36 @@ const styles = StyleSheet.create({
   },
   accountEmail: {
     fontSize: 12,
+    fontWeight: '500',
     color: '#93C5FD',
   },
   accountSub: {
     fontSize: 11,
     color: '#94A3B8',
+  },
+  accountArrow: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: 'rgba(59, 130, 246, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(96, 165, 250, 0.25)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalFooterBtn: {
+    marginTop: 2,
+    paddingVertical: 11,
+    borderRadius: 12,
+    backgroundColor: 'rgba(30, 41, 59, 0.7)',
+    borderWidth: 1,
+    borderColor: 'rgba(148, 163, 184, 0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalFooterBtnText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#CBD5E1',
   },
 });

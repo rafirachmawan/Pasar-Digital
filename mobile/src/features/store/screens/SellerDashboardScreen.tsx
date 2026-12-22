@@ -29,6 +29,19 @@ import { RootStackParamList } from '../../../navigation/RootNavigator';
 import { useAuthStore } from '../../auth/hooks/useAuthStore';
 import { storeApi } from '../api/storeApi';
 import { SellerDashboardData } from '../api/storeTypes';
+import {
+  DateFilterModal,
+  DateFilterValue,
+  getDateFilterLabel,
+  matchesDateFilter,
+} from '../components/DateFilterModal';
+
+const PAGE_SIZE = 6;
+const EMPTY_DATE_FILTER: DateFilterValue = {
+  preset: 'ALL',
+  startDate: null,
+  endDate: null,
+};
 
 export function SellerDashboardScreen() {
   const navigation =
@@ -42,6 +55,11 @@ export function SellerDashboardScreen() {
   const [activeTab, setActiveTab] = useState<'catalog' | 'sales'>('catalog');
   const [catalogQuery, setCatalogQuery] = useState('');
   const [salesFilter, setSalesFilter] = useState<'ALL' | 'PAID' | 'PENDING'>('ALL');
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>(EMPTY_DATE_FILTER);
+  const [showDateModal, setShowDateModal] = useState(false);
+  const [visibleCatalogCount, setVisibleCatalogCount] = useState(PAGE_SIZE);
+  const [visibleSalesCount, setVisibleSalesCount] = useState(PAGE_SIZE);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
 
   const loadDashboard = useCallback(async (refresh = false) => {
     if (refresh) setIsRefreshing(true);
@@ -90,15 +108,46 @@ export function SellerDashboardScreen() {
       )
     : products;
 
+  const salesByDate = sales.filter((s) =>
+    matchesDateFilter(s.paid_at || s.created_at, dateFilter)
+  );
+
   const filteredSales =
     salesFilter === 'ALL'
-      ? sales
-      : sales.filter((s) =>
+      ? salesByDate
+      : salesByDate.filter((s) =>
           salesFilter === 'PAID' ? s.status === 'PAID' : s.status !== 'PAID'
         );
 
+  const paidRevenueInFilter = filteredSales
+    .filter((s) => s.status === 'PAID')
+    .reduce((sum, s) => sum + Number(s.amount || 0), 0);
+
+  const isDateFiltered = dateFilter.preset !== 'ALL';
+
+  const totalTabItems =
+    activeTab === 'catalog' ? filteredProducts.length : filteredSales.length;
+  const visibleCount =
+    activeTab === 'catalog' ? visibleCatalogCount : visibleSalesCount;
+  const hasMore = visibleCount < totalTabItems;
+
   const listData =
-    activeTab === 'catalog' ? filteredProducts : filteredSales;
+    activeTab === 'catalog'
+      ? filteredProducts.slice(0, visibleCatalogCount)
+      : filteredSales.slice(0, visibleSalesCount);
+
+  const handleLoadMore = () => {
+    if (!hasMore || isLoadingMore) return;
+    setIsLoadingMore(true);
+    setTimeout(() => {
+      if (activeTab === 'catalog') {
+        setVisibleCatalogCount((c) => c + PAGE_SIZE);
+      } else {
+        setVisibleSalesCount((c) => c + PAGE_SIZE);
+      }
+      setIsLoadingMore(false);
+    }, 180);
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
@@ -107,6 +156,22 @@ export function SellerDashboardScreen() {
         keyExtractor={(item) => `${activeTab}-${item.id}`}
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
+        onEndReachedThreshold={0.35}
+        onEndReached={handleLoadMore}
+        ListFooterComponent={
+          totalTabItems > 0 ? (
+            <View style={styles.listFooter}>
+              {isLoadingMore ? (
+                <ActivityIndicator size="small" color={Colors.primary} />
+              ) : null}
+              <Text style={styles.listFooterText}>
+                {hasMore
+                  ? `Menampilkan ${Math.min(visibleCount, totalTabItems)} dari ${totalTabItems} ${activeTab === 'catalog' ? 'produk' : 'transaksi'} • Gulir untuk muat lagi`
+                  : `Semua ${totalTabItems} ${activeTab === 'catalog' ? 'produk' : 'transaksi'} ditampilkan`}
+              </Text>
+            </View>
+          ) : undefined
+        }
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -307,13 +372,22 @@ export function SellerDashboardScreen() {
                 />
                 <TextInput
                   value={catalogQuery}
-                  onChangeText={setCatalogQuery}
+                  onChangeText={(text) => {
+                    setCatalogQuery(text);
+                    setVisibleCatalogCount(PAGE_SIZE);
+                  }}
                   placeholder="Cari produk di katalog toko..."
                   placeholderTextColor={Colors.textSecondary}
                   style={styles.tabSearchInput}
                 />
                 {catalogQuery ? (
-                  <Pressable onPress={() => setCatalogQuery('')} hitSlop={8}>
+                  <Pressable
+                    onPress={() => {
+                      setCatalogQuery('');
+                      setVisibleCatalogCount(PAGE_SIZE);
+                    }}
+                    hitSlop={8}
+                  >
                     <Ionicons
                       name="close-circle"
                       size={16}
@@ -323,41 +397,96 @@ export function SellerDashboardScreen() {
                 ) : null}
               </View>
             ) : (
-              <View style={styles.filterChipRow}>
-                {(
-                  [
-                    { id: 'ALL', label: `Semua (${sales.length})` },
-                    {
-                      id: 'PAID',
-                      label: `Lunas (${sales.filter((s) => s.status === 'PAID').length})`,
-                    },
-                    {
-                      id: 'PENDING',
-                      label: `Pending (${sales.filter((s) => s.status !== 'PAID').length})`,
-                    },
-                  ] as const
-                ).map((chip) => {
-                  const active = salesFilter === chip.id;
-                  return (
-                    <Pressable
-                      key={chip.id}
-                      onPress={() => setSalesFilter(chip.id)}
-                      style={[
-                        styles.filterChip,
-                        active && styles.filterChipActive,
-                      ]}
-                    >
-                      <Text
+              <View style={styles.salesFilterWrap}>
+                <View style={styles.filterChipRow}>
+                  {(
+                    [
+                      { id: 'ALL', label: `Semua (${salesByDate.length})` },
+                      {
+                        id: 'PAID',
+                        label: `Lunas (${salesByDate.filter((s) => s.status === 'PAID').length})`,
+                      },
+                      {
+                        id: 'PENDING',
+                        label: `Pending (${salesByDate.filter((s) => s.status !== 'PAID').length})`,
+                      },
+                    ] as const
+                  ).map((chip) => {
+                    const active = salesFilter === chip.id;
+                    return (
+                      <Pressable
+                        key={chip.id}
+                        onPress={() => {
+                          setSalesFilter(chip.id);
+                          setVisibleSalesCount(PAGE_SIZE);
+                        }}
                         style={[
-                          styles.filterChipText,
-                          active && styles.filterChipTextActive,
+                          styles.filterChip,
+                          active && styles.filterChipActive,
                         ]}
                       >
-                        {chip.label}
+                        <Text
+                          style={[
+                            styles.filterChipText,
+                            active && styles.filterChipTextActive,
+                          ]}
+                        >
+                          {chip.label}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+
+                  <Pressable
+                    onPress={() => setShowDateModal(true)}
+                    style={[
+                      styles.dateFilterBtn,
+                      isDateFiltered && styles.dateFilterBtnActive,
+                    ]}
+                  >
+                    <Ionicons
+                      name="calendar-outline"
+                      size={14}
+                      color={isDateFiltered ? '#FFFFFF' : Colors.primary}
+                    />
+                    <Text
+                      style={[
+                        styles.dateFilterBtnText,
+                        isDateFiltered && styles.dateFilterBtnTextActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {getDateFilterLabel(dateFilter)}
+                    </Text>
+                    {isDateFiltered ? (
+                      <Pressable
+                        onPress={(e) => {
+                          e.stopPropagation();
+                          setDateFilter(EMPTY_DATE_FILTER);
+                          setVisibleSalesCount(PAGE_SIZE);
+                        }}
+                        hitSlop={6}
+                      >
+                        <Ionicons name="close-circle" size={14} color="#FFFFFF" />
+                      </Pressable>
+                    ) : null}
+                  </Pressable>
+                </View>
+
+                {isDateFiltered ? (
+                  <View style={styles.dateSummaryBar}>
+                    <Ionicons name="stats-chart" size={14} color={Colors.primary} />
+                    <Text style={styles.dateSummaryText}>
+                      <Text style={styles.dateSummaryBold}>
+                        {filteredSales.length} transaksi
                       </Text>
-                    </Pressable>
-                  );
-                })}
+                      {' • Total Lunas '}
+                      <Text style={styles.dateSummaryAmount}>
+                        {formatRupiah(paidRevenueInFilter)}
+                      </Text>
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             )}
           </View>
@@ -483,6 +612,16 @@ export function SellerDashboardScreen() {
               </View>
             </View>
           );
+        }}
+      />
+
+      <DateFilterModal
+        visible={showDateModal}
+        value={dateFilter}
+        onClose={() => setShowDateModal(false)}
+        onApply={(next) => {
+          setDateFilter(next);
+          setVisibleSalesCount(PAGE_SIZE);
         }}
       />
     </SafeAreaView>
@@ -889,5 +1028,68 @@ const styles = StyleSheet.create({
   filterChipTextActive: {
     color: Colors.primaryDark,
     fontWeight: '700',
+  },
+  salesFilterWrap: {
+    gap: 8,
+  },
+  dateFilterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: Colors.primaryLight,
+    maxWidth: 170,
+  },
+  dateFilterBtnActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
+  },
+  dateFilterBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  dateFilterBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  dateSummaryBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#EFF6FF',
+    borderWidth: 1,
+    borderColor: '#DBEAFE',
+  },
+  dateSummaryText: {
+    fontSize: 12,
+    color: '#334155',
+    flex: 1,
+  },
+  dateSummaryBold: {
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  dateSummaryAmount: {
+    fontWeight: '800',
+    color: '#16A34A',
+  },
+  listFooter: {
+    paddingVertical: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+  },
+  listFooterText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    textAlign: 'center',
   },
 });

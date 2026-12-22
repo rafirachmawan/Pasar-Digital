@@ -18,6 +18,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
+import { AppSelectField, SelectOption } from '../../../core/components/AppSelectField';
 import { AppTextField } from '../../../core/components/AppTextField';
 import { AppConfig } from '../../../core/config/appConfig';
 import { Colors, Radius, Spacing, Typography } from '../../../core/theme';
@@ -31,14 +32,14 @@ import { productApi } from '../api/productApi';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EditProduct'>;
 
-const CATEGORIES = [
-  { id: 'pdf', label: 'PDF & E-Book' },
-  { id: 'storybook', label: 'Storybook' },
-  { id: 'worksheet', label: 'Worksheet' },
-  { id: 'apk', label: 'Aplikasi (.apk)' },
-  { id: 'script', label: 'Script' },
-  { id: 'prompt', label: 'Prompter' },
-  { id: 'template', label: 'Template' },
+const CATEGORY_OPTIONS: SelectOption[] = [
+  { value: 'pdf', label: 'PDF & E-Book', icon: 'book-outline' },
+  { value: 'storybook', label: 'Storybook', icon: 'volume-high-outline' },
+  { value: 'worksheet', label: 'Worksheet', icon: 'document-text-outline' },
+  { value: 'apk', label: 'Aplikasi (.apk)', icon: 'phone-portrait-outline' },
+  { value: 'script', label: 'Script', icon: 'code-slash-outline' },
+  { value: 'prompt', label: 'Prompter', icon: 'sparkles-outline' },
+  { value: 'template', label: 'Template', icon: 'layers-outline' },
 ];
 
 const FORMAT_ALLOWED_EXTS: Record<string, string[]> = {
@@ -346,25 +347,13 @@ export function EditProductScreen({ route, navigation }: Props) {
                 return null;
               })()}
 
-              <Text style={styles.label}>Kategori</Text>
-              <View style={styles.chipWrap}>
-                {CATEGORIES.map((cat) => {
-                  const active = categoryId === cat.id;
-                  return (
-                    <Pressable
-                      key={cat.id}
-                      onPress={() => setCategoryId(cat.id)}
-                      style={[styles.chip, active && styles.chipActive]}
-                    >
-                      <Text
-                        style={[styles.chipText, active && styles.chipTextActive]}
-                      >
-                        {cat.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <AppSelectField
+                label="Kategori Produk"
+                value={categoryId}
+                options={CATEGORY_OPTIONS}
+                leftIcon="grid-outline"
+                onSelect={setCategoryId}
+              />
 
               <Text style={styles.label}>Deskripsi</Text>
               <TextInput

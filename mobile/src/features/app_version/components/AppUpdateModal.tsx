@@ -17,6 +17,8 @@ export function AppUpdateModal({ version, onDismiss }: AppUpdateModalProps) {
     <Modal
       visible={Boolean(version)}
       transparent
+      statusBarTranslucent
+      navigationBarTranslucent
       animationType="fade"
       onRequestClose={() => {
         if (!version.is_force_update) onDismiss();

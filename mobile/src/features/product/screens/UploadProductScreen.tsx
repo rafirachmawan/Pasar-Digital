@@ -18,6 +18,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
+import { AppSelectField, SelectOption } from '../../../core/components/AppSelectField';
 import { AppTextField } from '../../../core/components/AppTextField';
 import { AppConfig } from '../../../core/config/appConfig';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
@@ -28,17 +29,60 @@ import {
 } from '../../../core/utils/formatters';
 import { productApi } from '../api/productApi';
 
-const CATEGORIES = [
-  { id: 'pdf', label: 'PDF & E-Book' },
-  { id: 'storybook', label: 'Storybook' },
-  { id: 'worksheet', label: 'Worksheet' },
-  { id: 'apk', label: 'Aplikasi (.apk)' },
-  { id: 'script', label: 'Script' },
-  { id: 'prompt', label: 'Prompter' },
-  { id: 'template', label: 'Template' },
+const CATEGORY_OPTIONS: SelectOption[] = [
+  {
+    value: 'pdf',
+    label: 'PDF & E-Book',
+    description: 'Dibuka langsung di pembaca PDF dalam aplikasi',
+    icon: 'book-outline',
+  },
+  {
+    value: 'storybook',
+    label: 'Storybook',
+    description: 'Buku cerita dengan pembaca PDF & suara Bahasa Indonesia (TTS)',
+    icon: 'volume-high-outline',
+  },
+  {
+    value: 'worksheet',
+    label: 'Worksheet',
+    description: 'Lembar aktivitas interaktif (bisa dicoret, hapus, & unduh)',
+    icon: 'document-text-outline',
+  },
+  {
+    value: 'apk',
+    label: 'Aplikasi (.apk)',
+    description: 'File aplikasi Android untuk diunduh pembeli',
+    icon: 'phone-portrait-outline',
+  },
+  {
+    value: 'script',
+    label: 'Script',
+    description: 'Source code / script otomasi siap pakai',
+    icon: 'code-slash-outline',
+  },
+  {
+    value: 'prompt',
+    label: 'Prompter',
+    description: 'Kumpulan prompt AI siap salin & pakai',
+    icon: 'sparkles-outline',
+  },
+  {
+    value: 'template',
+    label: 'Template',
+    description: 'Template dokumen, desain, spreadsheet, atau presentasi',
+    icon: 'layers-outline',
+  },
 ];
 
-const FORMATS = ['PDF', 'GAMBAR', 'APK', 'SCRIPT', 'PROMPT', 'TEMPLATE', 'ZIP'];
+const FORMAT_OPTIONS: SelectOption[] = [
+  { value: 'PDF', label: 'PDF', description: 'Ekstensi: .pdf', icon: 'document-outline' },
+  { value: 'GAMBAR', label: 'GAMBAR', description: 'Ekstensi: .jpg, .jpeg, .png, .webp', icon: 'image-outline' },
+  { value: 'APK', label: 'APK', description: 'Ekstensi: .apk', icon: 'phone-portrait-outline' },
+  { value: 'SCRIPT', label: 'SCRIPT', description: 'Ekstensi: .js, .ts, .py, .php, .html, .zip, dll.', icon: 'code-slash-outline' },
+  { value: 'PROMPT', label: 'PROMPT', description: 'Ekstensi: .txt, .md, .pdf, .doc, .docx, .json', icon: 'sparkles-outline' },
+  { value: 'TEMPLATE', label: 'TEMPLATE', description: 'Ekstensi: .pdf, .xlsx, .pptx, .docx, .fig, .psd, .zip', icon: 'layers-outline' },
+  { value: 'ZIP', label: 'ZIP', description: 'Ekstensi: .zip', icon: 'archive-outline' },
+];
 
 const FORMAT_ALLOWED_EXTS: Record<string, string[]> = {
   PDF: ['pdf'],
@@ -316,65 +360,28 @@ export function UploadProductScreen() {
             <View style={styles.sectionCard}>
               <Text style={styles.sectionTitle}>1. Pilih Kategori & Format File</Text>
 
-              <View style={styles.subGroup}>
-                <Text style={styles.subLabel}>Kategori Produk (menentukan fitur di Koleksi pembeli)</Text>
-                <View style={styles.chipWrap}>
-                  {CATEGORIES.map((cat) => {
-                    const active = cat.id === categoryId;
-                    return (
-                      <Pressable
-                        key={cat.id}
-                        onPress={() => {
-                          setCategoryId(cat.id);
-                          if (cat.id === 'storybook' && fileFormat !== 'PDF') {
-                            handleSelectFormat('PDF');
-                          }
-                        }}
-                        style={[styles.chip, active && styles.chipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            active && styles.chipTextActive,
-                          ]}
-                        >
-                          {cat.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              </View>
+              <AppSelectField
+                label="Kategori Produk"
+                helperText="Menentukan fitur yang terbuka di Koleksi pembeli"
+                value={categoryId}
+                options={CATEGORY_OPTIONS}
+                leftIcon="grid-outline"
+                onSelect={(nextCat) => {
+                  setCategoryId(nextCat);
+                  if (nextCat === 'storybook' && fileFormat !== 'PDF') {
+                    handleSelectFormat('PDF');
+                  }
+                }}
+              />
 
-              <View style={styles.subGroup}>
-                <Text style={styles.subLabel}>
-                  Format File (wajib sesuai file yang diunggah)
-                </Text>
-                <View style={styles.chipWrap}>
-                  {FORMATS.map((fmt) => {
-                    const active = fmt === fileFormat;
-                    return (
-                      <Pressable
-                        key={fmt}
-                        onPress={() => handleSelectFormat(fmt)}
-                        style={[styles.chip, active && styles.chipActive]}
-                      >
-                        <Text
-                          style={[
-                            styles.chipText,
-                            active && styles.chipTextActive,
-                          ]}
-                        >
-                          {fmt}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-                <Text style={[styles.pickerSub, { marginTop: 2 }]}>
-                  Ekstensi diterima: {formatAllowedHint(fileFormat)}
-                </Text>
-              </View>
+              <AppSelectField
+                label="Format File"
+                helperText={`Wajib sesuai file yang diunggah (${formatAllowedHint(fileFormat)})`}
+                value={fileFormat}
+                options={FORMAT_OPTIONS}
+                leftIcon="document-attach-outline"
+                onSelect={handleSelectFormat}
+              />
             </View>
 
             <View style={styles.sectionCard}>

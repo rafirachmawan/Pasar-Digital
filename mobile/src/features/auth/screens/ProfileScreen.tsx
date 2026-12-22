@@ -12,11 +12,18 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import * as Updates from 'expo-updates';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
+import { AppConfig } from '../../../core/config/appConfig';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { pickSquareAvatarBase64 } from '../../../core/utils/avatarPicker';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import {
+  appVersionApi,
+  AppVersionInfo,
+} from '../../app_version/api/appVersionApi';
+import { AppUpdateModal } from '../../app_version/components/AppUpdateModal';
 import { useCartStore } from '../../cart/hooks/useCartStore';
 import { useWishlistStore } from '../../wishlist/hooks/useWishlistStore';
 import { useAuthStore } from '../hooks/useAuthStore';
@@ -27,8 +34,60 @@ export function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user, updateAvatar, logout } = useAuthStore();
   const [isUpdatingAvatar, setIsUpdatingAvatar] = useState(false);
+  const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
+  const [availableUpdate, setAvailableUpdate] = useState<AppVersionInfo | null>(
+    null
+  );
   const cartCount = useCartStore((s) => s.items.length);
   const wishlistCount = useWishlistStore((s) => s.items.length);
+
+  const handleCheckUpdate = async () => {
+    setIsCheckingUpdate(true);
+    try {
+      // 1. Cek update APK besar dari Web Super Admin
+      const latest = await appVersionApi.checkVersion();
+      if (latest && latest.version_code > AppConfig.currentVersionCode) {
+        setAvailableUpdate(latest);
+        return;
+      }
+
+      // 2. Cek update cepat OTA (EAS Update) untuk perubahan UI / JS
+      if (!__DEV__ && Updates.isEnabled) {
+        const ota = await Updates.checkForUpdateAsync();
+        if (ota.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          Alert.alert(
+            'Pembaruan Siap Diterapkan',
+            'Versi terbaru Digimart telah diunduh. Muat ulang aplikasi sekarang untuk melihat fitur terbaru?',
+            [
+              { text: 'Nanti', style: 'cancel' },
+              {
+                text: 'Muat Ulang',
+                onPress: () => {
+                  void Updates.reloadAsync();
+                },
+              },
+            ]
+          );
+          return;
+        }
+      }
+
+      Alert.alert(
+        'Aplikasi Sudah Terbaru',
+        `Anda sudah menggunakan Digimart versi ${AppConfig.currentVersionName}.`
+      );
+    } catch (err) {
+      Alert.alert(
+        'Gagal Mengecek Pembaruan',
+        err instanceof Error
+          ? err.message
+          : 'Pastikan perangkat terhubung ke internet.'
+      );
+    } finally {
+      setIsCheckingUpdate(false);
+    }
+  };
 
   const handleChangeAvatar = async () => {
     const base64 = await pickSquareAvatarBase64();
@@ -500,6 +559,43 @@ export function ProfileScreen() {
             </Pressable>
           </View>
 
+          {/* Pengaturan & Aplikasi */}
+          <Text style={styles.sectionLabel}>Pengaturan & Aplikasi</Text>
+          <View style={styles.menuCard}>
+            <Pressable
+              onPress={() => void handleCheckUpdate()}
+              disabled={isCheckingUpdate}
+              style={({ pressed }) => [
+                styles.menuRow,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.menuIconBox}>
+                {isCheckingUpdate ? (
+                  <ActivityIndicator size={16} color={Colors.primary} />
+                ) : (
+                  <Ionicons
+                    name="cloud-download-outline"
+                    size={19}
+                    color={Colors.primary}
+                  />
+                )}
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Cek Pembaruan Aplikasi</Text>
+                <Text style={styles.menuSub}>
+                  Versi saat ini: v{AppConfig.currentVersionName} (Build{' '}
+                  {AppConfig.currentVersionCode})
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
+          </View>
+
           {/* Keluar */}
           <Pressable
             onPress={logout}
@@ -525,6 +621,11 @@ export function ProfileScreen() {
           </Pressable>
         </View>
       </ScrollView>
+
+      <AppUpdateModal
+        version={availableUpdate}
+        onDismiss={() => setAvailableUpdate(null)}
+      />
     </SafeAreaView>
   );
 }

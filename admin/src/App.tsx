@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   FolderTree,
@@ -13,7 +13,11 @@ import {
   Store,
   Wallet,
 } from 'lucide-react';
-import { getAdminToken, setAdminToken } from './core/network/apiClient';
+import {
+  getAdminToken,
+  setAdminToken,
+  setOnUnauthorized,
+} from './core/network/apiClient';
 import { AdminLoginPage } from './features/auth/AdminLoginPage';
 import { AppVersionPage } from './features/app_version/AppVersionPage';
 import { CategoriesPage } from './features/categories/CategoriesPage';
@@ -71,6 +75,11 @@ export function App() {
     Boolean(getAdminToken())
   );
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+
+  useEffect(() => {
+    setOnUnauthorized(() => setIsAuthenticated(false));
+    return () => setOnUnauthorized(null);
+  }, []);
 
   if (!isAuthenticated) {
     return <AdminLoginPage onSuccess={() => setIsAuthenticated(true)} />;

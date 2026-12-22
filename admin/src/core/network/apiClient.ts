@@ -19,6 +19,11 @@ export class AdminApiError extends Error {
 }
 
 let adminToken: string | null = localStorage.getItem('admin_jwt_token');
+let onUnauthorizedHandler: (() => void) | null = null;
+
+export function setOnUnauthorized(handler: (() => void) | null) {
+  onUnauthorizedHandler = handler;
+}
 
 export function setAdminToken(token: string | null) {
   adminToken = token;
@@ -49,6 +54,11 @@ httpClient.interceptors.request.use((config) => {
 httpClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<{ message?: string; error_code?: string }>) => {
+    const status = error.response?.status;
+    if (status === 401 && adminToken) {
+      setAdminToken(null);
+      onUnauthorizedHandler?.();
+    }
     const serverMessage = error.response?.data?.message;
     const errorCode = error.response?.data?.error_code ?? 'NETWORK_ERROR';
     if (serverMessage) {

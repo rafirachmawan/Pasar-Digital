@@ -9,7 +9,7 @@
     "splash": {
       "image": "./assets/app-icon.png",
       "resizeMode": "contain",
-      "backgroundColor": "#08101D"
+      "backgroundColor": "#FFFFFF"
     },
     "userInterfaceStyle": "light",
     "ios": {
@@ -20,7 +20,7 @@
       "package": "com.digimart.app",
       "softwareKeyboardLayoutMode": "resize",
       "adaptiveIcon": {
-        "backgroundColor": "#08101D",
+        "backgroundColor": "#FFFFFF",
         "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false
@@ -38,6 +38,14 @@
       "eas": {
         "projectId": "e6303586-cd2b-46af-87a1-0181c58c7ec4"
       }
+    },
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/e6303586-cd2b-46af-87a1-0181c58c7ec4",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }
