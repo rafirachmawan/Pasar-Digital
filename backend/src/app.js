@@ -17,6 +17,7 @@ import { registerChatRoutes } from './modules/chats/chat.routes.js';
 import { registerCsRoutes } from './modules/cs/cs.routes.js';
 import { registerDisputeRoutes } from './modules/disputes/dispute.routes.js';
 import { registerAdminRoutes } from './modules/admin/admin.routes.js';
+import { registerWave2Routes } from './modules/wave2/wave2.routes.js';
 
 /**
  * Membangun instance Router lengkap dengan seluruh modul API Digimart
@@ -50,6 +51,7 @@ export function createRouter() {
   registerCsRoutes(router);
   registerDisputeRoutes(router);
   registerAdminRoutes(router);
+  registerWave2Routes(router);
 
   return router;
 }

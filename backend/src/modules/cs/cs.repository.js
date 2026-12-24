@@ -11,7 +11,7 @@ export const csRepository = {
 
   async findMessagesByUserId(userId) {
     const res = await query(
-      `SELECT id, user_id, store_id, sender_role, message, is_read_by_admin, created_at
+      `SELECT id, user_id, store_id, sender_role, message, image_url, is_read_by_admin, created_at
        FROM cs_messages
        WHERE user_id = $1
        ORDER BY created_at ASC`,
@@ -20,12 +20,12 @@ export const csRepository = {
     return res.rows;
   },
 
-  async createMessage({ id, userId, storeId, senderRole, message, isReadByAdmin }) {
+  async createMessage({ id, userId, storeId, senderRole, message, imageUrl = null, isReadByAdmin }) {
     const res = await query(
-      `INSERT INTO cs_messages (id, user_id, store_id, sender_role, message, is_read_by_admin)
-       VALUES ($1, $2, $3, $4, $5, $6)
-       RETURNING id, user_id, store_id, sender_role, message, is_read_by_admin, created_at`,
-      [id, userId, storeId, senderRole, message, isReadByAdmin]
+      `INSERT INTO cs_messages (id, user_id, store_id, sender_role, message, image_url, is_read_by_admin)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       RETURNING id, user_id, store_id, sender_role, message, image_url, is_read_by_admin, created_at`,
+      [id, userId, storeId, senderRole, message, imageUrl, isReadByAdmin]
     );
     return res.rows[0];
   },

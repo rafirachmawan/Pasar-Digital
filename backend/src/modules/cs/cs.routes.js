@@ -24,7 +24,11 @@ export function registerCsRoutes(router) {
     const user = await requireAuth(req, res);
     if (!user) return;
     try {
-      const created = await csService.sendUserMessage(user.id, body?.message);
+      const created = await csService.sendUserMessage(
+        user.id,
+        body?.message,
+        body?.image_base64
+      );
       sendSuccess(res, 201, 'Pesan ke CS berhasil dikirim', created);
     } catch (err) {
       handleErr(res, err);
@@ -50,7 +54,11 @@ export function registerCsRoutes(router) {
     const admin = await requireAdmin(req, res);
     if (!admin) return;
     try {
-      const created = await csService.replyFromAdmin(params.userId, body?.message);
+      const created = await csService.replyFromAdmin(
+        params.userId,
+        body?.message,
+        body?.image_base64
+      );
       sendSuccess(res, 201, 'Balasan CS berhasil dikirim', created);
     } catch (err) {
       handleErr(res, err);

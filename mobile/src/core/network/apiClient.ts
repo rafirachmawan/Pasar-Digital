@@ -105,3 +105,11 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   }
   return res.data.data;
 }
+
+export async function apiDelete<T>(path: string, body?: unknown): Promise<T> {
+  const res = await httpClient.delete<ApiResponse<T>>(path, { data: body });
+  if (!res.data.success) {
+    throw new AppException(res.data.message, res.data.error_code);
+  }
+  return res.data.data;
+}

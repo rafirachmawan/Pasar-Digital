@@ -63,6 +63,9 @@ function isSafePublicKey(key) {
   return (
     key.startsWith('avatars/') ||
     key.startsWith('banners/') ||
+    key.startsWith('chats/') ||
+    key.startsWith('cs/') ||
+    key.startsWith('reviews/') ||
     /^stores\/[^/]+\/previews\//.test(key)
   );
 }

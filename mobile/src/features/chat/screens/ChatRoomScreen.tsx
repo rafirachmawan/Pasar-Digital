@@ -3,6 +3,7 @@ import {
   FlatList,
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { AppLoadingView } from '../../../core/components/StateViews';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
@@ -61,6 +63,11 @@ export function ChatRoomScreen({ route, navigation }: Props) {
   const [attachedProduct, setAttachedProduct] = useState<AttachedProduct | null>(
     initialProduct ?? null
   );
+  const [attachedImage, setAttachedImage] = useState<{
+    uri: string;
+    base64: string;
+  } | null>(null);
+  const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
   const [text, setText] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
@@ -98,18 +105,39 @@ export function ChatRoomScreen({ route, navigation }: Props) {
     return () => clearInterval(timer);
   }, [loadMessages, storeId, buyerId]);
 
-  const sendPayload = async (rawMessage: string, clearAttached = false) => {
-    if (!rawMessage.trim() || isSending) return;
+  const handlePickImage = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+      base64: true,
+    });
+    if (res.canceled || !res.assets?.[0]?.base64) return;
+    setAttachedImage({
+      uri: res.assets[0].uri,
+      base64: res.assets[0].base64,
+    });
+  };
+
+  const sendPayload = async (
+    rawMessage: string,
+    clearAttached = false,
+    imageBase64?: string
+  ) => {
+    if ((!rawMessage.trim() && !imageBase64) || isSending) return;
     setIsSending(true);
     try {
       const sent = await chatApi.sendMessage(storeId, {
         message: rawMessage.trim(),
         buyer_id: buyerId,
+        image_base64: imageBase64,
       });
       setMessages((prev) => [...prev, sent]);
       setText('');
       if (clearAttached) {
         setAttachedProduct(null);
+      }
+      if (imageBase64) {
+        setAttachedImage(null);
       }
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
     } finally {
@@ -122,15 +150,15 @@ export function ChatRoomScreen({ route, navigation }: Props) {
 
   const handleSend = async () => {
     const trimmed = text.trim();
-    if (!trimmed && !attachedProduct) return;
+    if (!trimmed && !attachedProduct && !attachedImage) return;
     if (attachedProduct) {
       const combined = `${formatAttachedPrefix(attachedProduct)}${
         trimmed ? `\n${trimmed}` : ''
       }`;
-      await sendPayload(combined, true);
+      await sendPayload(combined, true, attachedImage?.base64);
       return;
     }
-    await sendPayload(trimmed);
+    await sendPayload(trimmed, false, attachedImage?.base64);
   };
 
   const handleSendProductCard = async () => {
@@ -226,6 +254,23 @@ export function ChatRoomScreen({ route, navigation }: Props) {
                       </View>
                     </Pressable>
                   ) : null}
+                  {item.image_url ? (
+                    <Pressable
+                      onPress={() => setPreviewModalUrl(item.image_url || null)}
+                      style={{ marginBottom: parsed.text ? 6 : 0 }}
+                    >
+                      <Image
+                        source={{ uri: item.image_url }}
+                        style={{
+                          width: 210,
+                          height: 180,
+                          borderRadius: 12,
+                          backgroundColor: '#E2E8F0',
+                        }}
+                        resizeMode="cover"
+                      />
+                    </Pressable>
+                  ) : null}
                   {parsed.text ? (
                     <Text
                       style={[
@@ -285,7 +330,48 @@ export function ChatRoomScreen({ route, navigation }: Props) {
           </View>
         ) : null}
 
+        {attachedImage ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              backgroundColor: Colors.surface,
+              borderTopWidth: 1,
+              borderTopColor: Colors.border,
+            }}
+          >
+            <Image
+              source={{ uri: attachedImage.uri }}
+              style={{ width: 48, height: 48, borderRadius: 10 }}
+              resizeMode="cover"
+            />
+            <Text style={{ flex: 1, fontSize: 12, color: Colors.textSecondary }}>
+              Lampiran gambar siap dikirim
+            </Text>
+            <Pressable onPress={() => setAttachedImage(null)} hitSlop={8}>
+              <Ionicons name="close-circle" size={20} color={Colors.error} />
+            </Pressable>
+          </View>
+        ) : null}
+
         <View style={styles.inputBar}>
+          <Pressable
+            onPress={() => void handlePickImage()}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: Colors.primaryLight,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+            hitSlop={4}
+          >
+            <Ionicons name="image-outline" size={20} color={Colors.primary} />
+          </Pressable>
           <TextInput
             value={text}
             onChangeText={setText}
@@ -301,10 +387,10 @@ export function ChatRoomScreen({ route, navigation }: Props) {
           />
           <Pressable
             onPress={handleSend}
-            disabled={isSending || (!text.trim() && !attachedProduct)}
+            disabled={isSending || (!text.trim() && !attachedProduct && !attachedImage)}
             style={({ pressed }) => [
               styles.sendBtn,
-              (!text.trim() && !attachedProduct || isSending) &&
+              (!text.trim() && !attachedProduct && !attachedImage || isSending) &&
                 styles.sendBtnDisabled,
               pressed && styles.pressed,
             ]}
@@ -313,6 +399,34 @@ export function ChatRoomScreen({ route, navigation }: Props) {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={Boolean(previewModalUrl)}
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        animationType="fade"
+        onRequestClose={() => setPreviewModalUrl(null)}
+      >
+        <Pressable
+          onPress={() => setPreviewModalUrl(null)}
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(2, 6, 23, 0.92)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          {previewModalUrl ? (
+            <Image
+              source={{ uri: previewModalUrl }}
+              style={{ width: '100%', height: '80%' }}
+              resizeMode="contain"
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }

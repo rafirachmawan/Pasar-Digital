@@ -20,6 +20,7 @@ export interface CsMessageItem {
   store_id: string | null;
   sender_role: 'USER' | 'ADMIN' | string;
   message: string;
+  image_url?: string | null;
   is_read_by_admin: boolean;
   created_at: string;
 }
@@ -28,6 +29,9 @@ export const csChatApi = {
   fetchThreads: () => apiGet<CsThreadItem[]>('/admin/cs/threads'),
   fetchMessages: (userId: string) =>
     apiGet<CsMessageItem[]>(`/admin/cs/threads/${userId}/messages`),
-  reply: (userId: string, message: string) =>
-    apiPost<CsMessageItem>(`/admin/cs/threads/${userId}/reply`, { message }),
+  reply: (userId: string, message: string, imageBase64?: string) =>
+    apiPost<CsMessageItem>(`/admin/cs/threads/${userId}/reply`, {
+      message,
+      image_base64: imageBase64,
+    }),
 };

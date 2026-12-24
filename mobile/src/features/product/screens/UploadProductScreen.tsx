@@ -288,33 +288,51 @@ export function UploadProductScreen() {
           showsVerticalScrollIndicator={false}
         >
           <View style={styles.innerMaxWidth}>
+            {/* Step 1: Judul & Harga */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Informasi Dasar</Text>
+              <View style={styles.stepHeader}>
+                <View style={styles.stepBadge}>
+                  <Text style={styles.stepBadgeText}>1</Text>
+                </View>
+                <View style={styles.stepHeaderText}>
+                  <Text style={styles.sectionTitle}>Informasi & Harga</Text>
+                  <Text style={styles.sectionSub}>Judul produk dan harga jual</Text>
+                </View>
+              </View>
+
               <AppTextField
                 label="Judul Produk Digital"
-                placeholder="Contoh: Script Auto-Rekap / Worksheet Anak"
+                placeholder="Contoh: Worksheet Anak / Script Auto-Rekap"
                 value={title}
                 onChangeText={setTitle}
                 leftIcon="pricetag-outline"
               />
-              <AppTextField
-                label="Harga Asli (Rp)"
-                placeholder="Contoh: Rp100.000"
-                value={price}
-                onChangeText={(text) => setPrice(formatRupiahInput(text))}
-                keyboardType="numeric"
-                leftIcon="cash-outline"
-              />
-              <AppTextField
-                label="Harga Diskon (Rp) — Opsional"
-                placeholder="Contoh: Rp40.000"
-                value={discountPrice}
-                onChangeText={(text) =>
-                  setDiscountPrice(text.trim() ? formatRupiahInput(text) : '')
-                }
-                keyboardType="numeric"
-                leftIcon="pricetag-outline"
-              />
+
+              <View style={styles.priceGrid}>
+                <View style={styles.priceCol}>
+                  <AppTextField
+                    label="Harga Asli (Rp)"
+                    placeholder="Rp100.000"
+                    value={price}
+                    onChangeText={(text) => setPrice(formatRupiahInput(text))}
+                    keyboardType="numeric"
+                    leftIcon="cash-outline"
+                  />
+                </View>
+                <View style={styles.priceCol}>
+                  <AppTextField
+                    label="Harga Diskon"
+                    placeholder="Opsional"
+                    value={discountPrice}
+                    onChangeText={(text) =>
+                      setDiscountPrice(text.trim() ? formatRupiahInput(text) : '')
+                    }
+                    keyboardType="numeric"
+                    leftIcon="flame-outline"
+                  />
+                </View>
+              </View>
+
               {(() => {
                 const normal = parseRupiahInput(price);
                 const disc = discountPrice.trim()
@@ -323,33 +341,18 @@ export function UploadProductScreen() {
                 if (normal > 0 && disc > 0 && disc < normal) {
                   const pct = Math.round(((normal - disc) / normal) * 100);
                   return (
-                    <View
-                      style={{
-                        backgroundColor: '#FEF2F2',
-                        borderRadius: 10,
-                        paddingHorizontal: 12,
-                        paddingVertical: 8,
-                        gap: 2,
-                      }}
-                    >
-                      <Text
-                        style={{
-                          fontSize: 12,
-                          color: '#64748B',
-                          textDecorationLine: 'line-through',
-                        }}
-                      >
-                        {formatRupiah(normal)}
-                      </Text>
-                      <Text
-                        style={{
-                          fontSize: 14,
-                          fontWeight: '800',
-                          color: '#DC2626',
-                        }}
-                      >
-                        {formatRupiah(disc)} ({pct}% OFF)
-                      </Text>
+                    <View style={styles.discountPreview}>
+                      <View style={styles.discountPriceRow}>
+                        <Text style={styles.discountStrike}>
+                          {formatRupiah(normal)}
+                        </Text>
+                        <Text style={styles.discountFinal}>
+                          {formatRupiah(disc)}
+                        </Text>
+                      </View>
+                      <View style={styles.discountBadge}>
+                        <Text style={styles.discountBadgeText}>{pct}% OFF</Text>
+                      </View>
                     </View>
                   );
                 }
@@ -357,8 +360,19 @@ export function UploadProductScreen() {
               })()}
             </View>
 
+            {/* Step 2: Kategori & Format */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>1. Pilih Kategori & Format File</Text>
+              <View style={styles.stepHeader}>
+                <View style={styles.stepBadge}>
+                  <Text style={styles.stepBadgeText}>2</Text>
+                </View>
+                <View style={styles.stepHeaderText}>
+                  <Text style={styles.sectionTitle}>Kategori & Format File</Text>
+                  <Text style={styles.sectionSub}>
+                    Tentukan jenis produk sebelum mengunggah file
+                  </Text>
+                </View>
+              </View>
 
               <AppSelectField
                 label="Kategori Produk"
@@ -376,7 +390,7 @@ export function UploadProductScreen() {
 
               <AppSelectField
                 label="Format File"
-                helperText={`Wajib sesuai file yang diunggah (${formatAllowedHint(fileFormat)})`}
+                helperText={`Wajib sesuai file (${formatAllowedHint(fileFormat)})`}
                 value={fileFormat}
                 options={FORMAT_OPTIONS}
                 leftIcon="document-attach-outline"
@@ -384,45 +398,95 @@ export function UploadProductScreen() {
               />
             </View>
 
+            {/* Step 3: Upload File & Preview */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>2. Upload File & Gambar Preview</Text>
+              <View style={styles.stepHeader}>
+                <View style={styles.stepBadge}>
+                  <Text style={styles.stepBadgeText}>3</Text>
+                </View>
+                <View style={styles.stepHeaderText}>
+                  <Text style={styles.sectionTitle}>File & Gambar Sampul</Text>
+                  <Text style={styles.sectionSub}>
+                    Unggah file utama dan maks. 5 foto preview
+                  </Text>
+                </View>
+              </View>
 
-              <Pressable onPress={handlePickDocument} style={styles.pickerBox}>
-                <Ionicons
-                  name="document-attach-outline"
-                  size={22}
-                  color={Colors.primary}
-                />
+              <Pressable
+                onPress={handlePickDocument}
+                style={({ pressed }) => [
+                  styles.uploadZone,
+                  selectedFile && styles.uploadZoneSuccess,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View
+                  style={[
+                    styles.uploadIconCircle,
+                    selectedFile && styles.uploadIconCircleSuccess,
+                  ]}
+                >
+                  <Ionicons
+                    name={selectedFile ? 'checkmark-circle' : 'cloud-upload-outline'}
+                    size={22}
+                    color={selectedFile ? '#15803D' : Colors.primary}
+                  />
+                </View>
                 <View style={styles.pickerTextWrap}>
-                  <Text style={styles.pickerTitle} numberOfLines={1}>
+                  <Text
+                    style={[
+                      styles.pickerTitle,
+                      selectedFile && { color: '#15803D' },
+                    ]}
+                    numberOfLines={1}
+                  >
                     {selectedFile
                       ? selectedFile.name
                       : `Pilih File Produk (${fileFormat})`}
                   </Text>
                   <Text style={styles.pickerSub}>
                     {selectedFile
-                      ? `${selectedFile.sizeMb} MB • Sesuai format ${fileFormat}`
-                      : `Hanya file ${formatAllowedHint(fileFormat)} • Maks ${AppConfig.maxUploadSizeMb}MB`}
+                      ? `${selectedFile.sizeMb} MB • Siap diunggah`
+                      : `Ekstensi: ${formatAllowedHint(fileFormat)} • Maks ${AppConfig.maxUploadSizeMb}MB`}
                   </Text>
                 </View>
+                <Ionicons
+                  name="chevron-forward"
+                  size={16}
+                  color={selectedFile ? '#15803D' : Colors.textSecondary}
+                />
               </Pressable>
 
-              <Pressable onPress={handlePickPreview} style={styles.pickerBox}>
-                <Ionicons
-                  name="images-outline"
-                  size={22}
-                  color={Colors.primary}
-                />
+              <Pressable
+                onPress={handlePickPreview}
+                style={({ pressed }) => [
+                  styles.uploadZone,
+                  previews.length > 0 && styles.uploadZoneActive,
+                  pressed && styles.pressed,
+                ]}
+              >
+                <View style={styles.uploadIconCircle}>
+                  <Ionicons
+                    name="images-outline"
+                    size={20}
+                    color={Colors.primary}
+                  />
+                </View>
                 <View style={styles.pickerTextWrap}>
                   <Text style={styles.pickerTitle}>
                     {previews.length > 0
-                      ? `${previews.length}/5 Gambar Preview Dipilih`
-                      : 'Pilih Gambar Preview (Bisa > 1)'}
+                      ? `${previews.length}/5 Gambar Sampul Dipilih`
+                      : 'Tambah Gambar Sampul'}
                   </Text>
                   <Text style={styles.pickerSub}>
-                    Ketuk untuk menambah hingga 5 gambar sampul dari galeri HP
+                    Pilih hingga 5 foto preview dari galeri
                   </Text>
                 </View>
+                <Ionicons
+                  name="add-circle-outline"
+                  size={18}
+                  color={Colors.primary}
+                />
               </Pressable>
 
               {previews.length > 0 ? (
@@ -438,6 +502,11 @@ export function UploadProductScreen() {
                         style={styles.previewStripImg}
                         resizeMode="cover"
                       />
+                      {idx === 0 ? (
+                        <View style={styles.coverTag}>
+                          <Text style={styles.coverTagText}>Utama</Text>
+                        </View>
+                      ) : null}
                       <Pressable
                         onPress={() =>
                           setPreviews((prev) => prev.filter((_, i) => i !== idx))
@@ -453,14 +522,25 @@ export function UploadProductScreen() {
               ) : null}
             </View>
 
+            {/* Step 4: Deskripsi */}
             <View style={styles.sectionCard}>
-              <Text style={styles.sectionTitle}>Deskripsi Produk</Text>
+              <View style={styles.stepHeader}>
+                <View style={styles.stepBadge}>
+                  <Text style={styles.stepBadgeText}>4</Text>
+                </View>
+                <View style={styles.stepHeaderText}>
+                  <Text style={styles.sectionTitle}>Deskripsi Produk</Text>
+                  <Text style={styles.sectionSub}>
+                    Jelaskan isi aset, fitur, dan cara pemakaian
+                  </Text>
+                </View>
+              </View>
               <TextInput
                 value={description}
                 onChangeText={setDescription}
                 onFocus={() => setDescFocused(true)}
                 onBlur={() => setDescFocused(false)}
-                placeholder="Jelaskan isi aset, cara penggunaan, dan kompatibilitas..."
+                placeholder="Contoh: Berisi 20 halaman aktivitas anak siap cetak..."
                 placeholderTextColor={Colors.textSecondary}
                 multiline
                 textAlignVertical="top"
@@ -468,12 +548,25 @@ export function UploadProductScreen() {
               />
             </View>
 
-            <View style={styles.sectionCard}>
-              <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+            {/* Affiliate Card */}
+            <View
+              style={[
+                styles.sectionCard,
+                affiliateEnabled && styles.affiliateCardActive,
+              ]}
+            >
+              <View style={styles.affiliateHeader}>
+                <View style={styles.affiliateIconBox}>
+                  <Ionicons
+                    name="megaphone-outline"
+                    size={18}
+                    color={Colors.primary}
+                  />
+                </View>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={styles.sectionTitle}>Program Affiliate</Text>
-                  <Text style={styles.subLabel}>
-                    Aktifkan agar orang lain bisa mempromosikan produk ini & mendapat upah otomatis saat terjual.
+                  <Text style={styles.sectionSub}>
+                    Izinkan pengguna lain mempromosikan produk & dapat komisi otomatis
                   </Text>
                 </View>
                 <Switch
@@ -485,7 +578,7 @@ export function UploadProductScreen() {
               </View>
               {affiliateEnabled ? (
                 <View style={styles.subGroup}>
-                  <Text style={styles.subLabel}>Komisi Affiliate (%)</Text>
+                  <Text style={styles.subLabel}>Pilih Komisi Affiliate</Text>
                   <View style={styles.chipWrap}>
                     {[5, 10, 15, 20, 30].map((pct) => {
                       const active = Number(affiliatePct) === pct;
@@ -556,14 +649,151 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderRadius: 18,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
-    padding: Spacing.lg,
-    gap: Spacing.md,
+    borderColor: '#E2E8F0',
+    padding: 16,
+    gap: 12,
     ...Shadows.soft,
+  },
+  stepHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  stepBadge: {
+    width: 26,
+    height: 26,
+    borderRadius: 9,
+    backgroundColor: Colors.primaryLight,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  stepBadgeText: {
+    fontSize: 12,
+    fontWeight: '800',
+    color: Colors.primary,
+  },
+  stepHeaderText: {
+    flex: 1,
+    gap: 1,
   },
   sectionTitle: {
     ...Typography.headingMedium,
-    fontSize: 15,
+    fontSize: 14.5,
+  },
+  sectionSub: {
+    fontSize: 11.5,
+    color: Colors.textSecondary,
+  },
+  priceGrid: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  priceCol: {
+    flex: 1,
+  },
+  discountPreview: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#FEF2F2',
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  discountPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  discountStrike: {
+    fontSize: 12,
+    color: '#64748B',
+    textDecorationLine: 'line-through',
+  },
+  discountFinal: {
+    fontSize: 14,
+    fontWeight: '800',
+    color: '#DC2626',
+  },
+  discountBadge: {
+    backgroundColor: '#DC2626',
+    borderRadius: Radius.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  discountBadgeText: {
+    fontSize: 10.5,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  uploadZone: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#CBD5E1',
+    padding: 13,
+  },
+  uploadZoneActive: {
+    borderColor: '#93C5FD',
+    backgroundColor: '#EFF6FF',
+  },
+  uploadZoneSuccess: {
+    borderStyle: 'solid',
+    borderColor: '#86EFAC',
+    backgroundColor: '#F0FDF4',
+  },
+  uploadIconCircle: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  uploadIconCircleSuccess: {
+    backgroundColor: '#DCFCE7',
+  },
+  pressed: {
+    opacity: 0.85,
+  },
+  coverTag: {
+    position: 'absolute',
+    left: 4,
+    bottom: 4,
+    backgroundColor: 'rgba(15, 23, 42, 0.72)',
+    borderRadius: 6,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+  },
+  coverTagText: {
+    fontSize: 9,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  affiliateCardActive: {
+    borderColor: '#93C5FD',
+    backgroundColor: '#F8FAFF',
+  },
+  affiliateHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  affiliateIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 11,
+    backgroundColor: Colors.primaryLight,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   pickerBox: {
     flexDirection: 'row',

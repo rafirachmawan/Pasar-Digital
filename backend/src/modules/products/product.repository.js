@@ -107,7 +107,8 @@ export const productRepository = {
 
   async findReviewsByProductId(productId) {
     const res = await query(
-      `SELECT pr.id, pr.product_id, pr.user_id, pr.rating, pr.comment, pr.created_at,
+      `SELECT pr.id, pr.product_id, pr.user_id, pr.rating, pr.comment,
+              pr.photo_urls, pr.seller_reply, pr.seller_replied_at, pr.created_at,
               u.name AS user_name, u.avatar_url AS user_avatar
        FROM product_reviews pr
        JOIN users u ON u.id = pr.user_id
@@ -118,22 +119,41 @@ export const productRepository = {
     return res.rows;
   },
 
-  async hasEntitlement(userId, productId) {
+  async findReviewById(reviewId) {
     const res = await query(
-      'SELECT id FROM user_entitlements WHERE user_id = $1 AND product_id = $2 LIMIT 1',
-      [userId, productId]
+      `SELECT pr.id, pr.product_id, pr.user_id, p.store_id, p.title AS product_title, s.user_id AS seller_user_id, s.name AS store_name
+       FROM product_reviews pr
+       JOIN products p ON p.id = pr.product_id
+       JOIN stores s ON s.id = p.store_id
+       WHERE pr.id = $1
+       LIMIT 1`,
+      [reviewId]
     );
-    return Boolean(res.rows[0]);
+    return res.rows[0] || null;
   },
 
-  async upsertReview({ id, productId, userId, rating, comment }) {
+  async replyToReview(reviewId, replyText) {
     const res = await query(
-      `INSERT INTO product_reviews (id, product_id, user_id, rating, comment)
-       VALUES ($1, $2, $3, $4, $5)
+      `UPDATE product_reviews
+       SET seller_reply = $2, seller_replied_at = NOW()
+       WHERE id = $1
+       RETURNING id, product_id, user_id, rating, comment, photo_urls, seller_reply, seller_replied_at, created_at`,
+      [reviewId, replyText]
+    );
+    return res.rows[0] || null;
+  },
+
+  async upsertReview({ id, productId, userId, rating, comment, photoUrls = [] }) {
+    const res = await query(
+      `INSERT INTO product_reviews (id, product_id, user_id, rating, comment, photo_urls)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
        ON CONFLICT (product_id, user_id)
-       DO UPDATE SET rating = EXCLUDED.rating, comment = EXCLUDED.comment, created_at = NOW()
-       RETURNING id, product_id, user_id, rating, comment, created_at`,
-      [id, productId, userId, rating, comment]
+       DO UPDATE SET rating = EXCLUDED.rating,
+                     comment = EXCLUDED.comment,
+                     photo_urls = EXCLUDED.photo_urls,
+                     created_at = NOW()
+       RETURNING id, product_id, user_id, rating, comment, photo_urls, seller_reply, seller_replied_at, created_at`,
+      [id, productId, userId, rating, comment, JSON.stringify(photoUrls)]
     );
     return res.rows[0];
   },

@@ -10,6 +10,8 @@ export interface BuyerOrderItem {
   amount: number;
   payment_method: string;
   status: string;
+  paid_at?: string | null;
+  preview_urls?: string[];
   created_at: string;
 }
 

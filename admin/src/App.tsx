@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Flame,
   FolderTree,
   Headphones,
   LayoutDashboard,
@@ -23,6 +24,7 @@ import { AppVersionPage } from './features/app_version/AppVersionPage';
 import { CategoriesPage } from './features/categories/CategoriesPage';
 import { CsChatPage } from './features/cs_chat/CsChatPage';
 import { DisputesPage } from './features/disputes/DisputesPage';
+import { FlashSalesPage } from './features/flash_sales/FlashSalesPage';
 import { ModerationPage } from './features/moderation/ModerationPage';
 import { OverviewPage } from './features/overview/OverviewPage';
 import { PriorityPackagesPage } from './features/priority_packages/PriorityPackagesPage';
@@ -36,6 +38,7 @@ type AdminTab =
   | 'transactions'
   | 'withdraws'
   | 'disputes'
+  | 'flash_sales'
   | 'cs_chat'
   | 'moderation'
   | 'categories'
@@ -56,6 +59,7 @@ const NAV_GROUPS: NavGroup[] = [
       { id: 'transactions', label: 'Transaksi Midtrans', icon: ReceiptText },
       { id: 'withdraws', label: 'Approval Withdraw', icon: Wallet },
       { id: 'disputes', label: 'Komplain & Refund', icon: AlertTriangle },
+      { id: 'flash_sales', label: 'Flash Sale', icon: Flame },
       { id: 'cs_chat', label: 'Chat CS', icon: Headphones },
     ],
   },
@@ -101,6 +105,8 @@ export function App() {
         return <WithdrawsPage />;
       case 'disputes':
         return <DisputesPage />;
+      case 'flash_sales':
+        return <FlashSalesPage />;
       case 'cs_chat':
         return <CsChatPage />;
       case 'moderation':

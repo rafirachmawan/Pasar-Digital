@@ -141,12 +141,6 @@ export function ProfileScreen() {
     <SafeAreaView style={styles.safeArea} edges={['top']}>
       <View style={styles.topBar}>
         <Text style={styles.topBarTitle}>Akun Saya</Text>
-        <View style={styles.commissionPill}>
-          <Ionicons name="shield-checkmark" size={12} color={Colors.primary} />
-          <Text style={styles.commissionText}>
-            {user.has_store ? 'Seller • Komisi 0%' : 'Pembeli'}
-          </Text>
-        </View>
       </View>
 
       <ScrollView
@@ -157,8 +151,8 @@ export function ProfileScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.innerMax}>
-          {/* Kartu Identitas Akun */}
-          <View style={styles.profileCard}>
+          {/* Hero Identitas Akun */}
+          <View style={styles.heroCard}>
             <Pressable
               onPress={() => void handleChangeAvatar()}
               disabled={isUpdatingAvatar}
@@ -166,9 +160,9 @@ export function ProfileScreen() {
               accessibilityLabel="Ganti Foto Profil"
             >
               {user.avatar_url ? (
-                <Image source={{ uri: user.avatar_url }} style={styles.avatar} />
+                <Image source={{ uri: user.avatar_url }} style={styles.heroAvatar} />
               ) : (
-                <View style={styles.avatarFallback}>
+                <View style={styles.heroAvatarFallback}>
                   <Text style={styles.avatarInitials}>
                     {user.name
                       .split(' ')
@@ -178,30 +172,90 @@ export function ProfileScreen() {
                   </Text>
                 </View>
               )}
-              <View style={styles.cameraBadge}>
+              <View style={styles.heroCameraBadge}>
                 {isUpdatingAvatar ? (
-                  <ActivityIndicator size={10} color="#FFFFFF" />
+                  <ActivityIndicator size={10} color="#1E3A8A" />
                 ) : (
-                  <Ionicons name="camera" size={12} color="#FFFFFF" />
+                  <Ionicons name="camera" size={11} color="#1E3A8A" />
                 )}
               </View>
             </Pressable>
             <View style={styles.identityText}>
-              <Text style={styles.name} numberOfLines={1}>
+              <Text style={styles.heroName} numberOfLines={1}>
                 {user.name}
               </Text>
-              <Text style={styles.email} numberOfLines={1}>
+              <Text style={styles.heroEmail} numberOfLines={1}>
                 {user.email}
               </Text>
-              <View style={styles.verifiedRow}>
-                <Ionicons
-                  name="checkmark-circle"
-                  size={13}
-                  color={Colors.success}
-                />
-                <Text style={styles.verifiedText}>Akun Terverifikasi</Text>
+              <View style={styles.heroBadgeRow}>
+                <View style={styles.heroVerifiedPill}>
+                  <Ionicons name="checkmark-circle" size={12} color="#86EFAC" />
+                  <Text style={styles.heroVerifiedText}>Terverifikasi</Text>
+                </View>
+                <View style={styles.heroRolePill}>
+                  <Text style={styles.heroRoleText}>
+                    {user.has_store ? 'Seller' : 'Pembeli'}
+                  </Text>
+                </View>
               </View>
             </View>
+          </View>
+
+          {/* Akses Cepat Pembeli (4 Kolom) */}
+          <View style={styles.buyerGridCard}>
+            <Pressable
+              onPress={() =>
+                navigation.navigate('MainTabs', { screen: 'Library' } as never)
+              }
+              style={({ pressed }) => [styles.buyerGridItem, pressed && styles.rowPressed]}
+            >
+              <View style={[styles.buyerGridIcon, { backgroundColor: '#EFF6FF' }]}>
+                <Ionicons name="folder-open-outline" size={20} color={Colors.primary} />
+              </View>
+              <Text style={styles.buyerGridLabel}>Koleksi</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() =>
+                navigation.navigate('MainTabs', { screen: 'Cart' } as never)
+              }
+              style={({ pressed }) => [styles.buyerGridItem, pressed && styles.rowPressed]}
+            >
+              <View style={[styles.buyerGridIcon, { backgroundColor: '#F0FDF4' }]}>
+                <Ionicons name="cart-outline" size={20} color="#16A34A" />
+                {cartCount > 0 ? (
+                  <View style={styles.gridBadge}>
+                    <Text style={styles.gridBadgeText}>{cartCount}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.buyerGridLabel}>Keranjang</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => navigation.navigate('Wishlist')}
+              style={({ pressed }) => [styles.buyerGridItem, pressed && styles.rowPressed]}
+            >
+              <View style={[styles.buyerGridIcon, { backgroundColor: '#FEF2F2' }]}>
+                <Ionicons name="heart-outline" size={20} color="#EF4444" />
+                {wishlistCount > 0 ? (
+                  <View style={styles.gridBadge}>
+                    <Text style={styles.gridBadgeText}>{wishlistCount}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text style={styles.buyerGridLabel}>Favorit</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => navigation.navigate('OrderHistory')}
+              style={({ pressed }) => [styles.buyerGridItem, pressed && styles.rowPressed]}
+            >
+              <View style={[styles.buyerGridIcon, { backgroundColor: '#FEF3C7' }]}>
+                <Ionicons name="receipt-outline" size={20} color="#D97706" />
+              </View>
+              <Text style={styles.buyerGridLabel}>Pesanan</Text>
+            </Pressable>
           </View>
 
           {/* Bagian Toko Saya */}
@@ -221,7 +275,7 @@ export function ProfileScreen() {
                 <View style={styles.menuTextWrap}>
                   <Text style={styles.menuTitle}>Dashboard Toko</Text>
                   <Text style={styles.menuSub}>
-                    Kelola produk, saldo, dan performa penjualan
+                    Kelola produk, saldo, analitik & Flash Sale
                   </Text>
                 </View>
                 <Ionicons
@@ -298,7 +352,7 @@ export function ProfileScreen() {
               <View style={styles.menuTextWrap}>
                 <Text style={styles.menuTitle}>Buka Toko Gratis</Text>
                 <Text style={styles.menuSub}>
-                  Jual PDF, worksheet, .apk, script & prompter dengan komisi 0%
+                  Jual PDF, worksheet, .apk, script & prompter komisi 0%
                 </Text>
               </View>
               <Ionicons
@@ -309,112 +363,9 @@ export function ProfileScreen() {
             </Pressable>
           )}
 
-          {/* Bagian Aktivitas Pembeli */}
-          <Text style={styles.sectionLabel}>Aktivitas Pembeli</Text>
+          {/* Layanan & Komunikasi */}
+          <Text style={styles.sectionLabel}>Layanan & Komunikasi</Text>
           <View style={styles.menuCard}>
-            <Pressable
-              onPress={() =>
-                navigation.navigate('MainTabs', { screen: 'Library' } as never)
-              }
-              style={({ pressed }) => [
-                styles.menuRow,
-                pressed && styles.rowPressed,
-              ]}
-            >
-              <View style={styles.menuIconBox}>
-                <Ionicons
-                  name="folder-open-outline"
-                  size={19}
-                  color={Colors.primary}
-                />
-              </View>
-              <View style={styles.menuTextWrap}>
-                <Text style={styles.menuTitle}>Koleksi Saya</Text>
-                <Text style={styles.menuSub}>
-                  Unduh & akses file digital yang sudah dibeli
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </Pressable>
-
-            <View style={styles.divider} />
-
-            <Pressable
-              onPress={() =>
-                navigation.navigate('MainTabs', { screen: 'Cart' } as never)
-              }
-              style={({ pressed }) => [
-                styles.menuRow,
-                pressed && styles.rowPressed,
-              ]}
-            >
-              <View style={styles.menuIconBox}>
-                <Ionicons
-                  name="cart-outline"
-                  size={19}
-                  color={Colors.primary}
-                />
-              </View>
-              <View style={styles.menuTextWrap}>
-                <Text style={styles.menuTitle}>Keranjang Saya</Text>
-                <Text style={styles.menuSub}>
-                  {cartCount > 0
-                    ? `${cartCount} produk menunggu checkout`
-                    : 'Simpan produk sebelum checkout'}
-                </Text>
-              </View>
-              {cartCount > 0 ? (
-                <View style={styles.countPill}>
-                  <Text style={styles.countPillText}>{cartCount}</Text>
-                </View>
-              ) : null}
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </Pressable>
-
-            <View style={styles.divider} />
-
-            <Pressable
-              onPress={() => navigation.navigate('Wishlist')}
-              style={({ pressed }) => [
-                styles.menuRow,
-                pressed && styles.rowPressed,
-              ]}
-            >
-              <View style={styles.menuIconBox}>
-                <Ionicons
-                  name="heart-outline"
-                  size={19}
-                  color={Colors.primary}
-                />
-              </View>
-              <View style={styles.menuTextWrap}>
-                <Text style={styles.menuTitle}>Produk Favorit</Text>
-                <Text style={styles.menuSub}>
-                  Daftar produk yang Anda tandai dengan hati
-                </Text>
-              </View>
-              {wishlistCount > 0 ? (
-                <View style={styles.countPill}>
-                  <Text style={styles.countPillText}>{wishlistCount}</Text>
-                </View>
-              ) : null}
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </Pressable>
-
-            <View style={styles.divider} />
-
             <Pressable
               onPress={() => navigation.navigate('ChatList')}
               style={({ pressed }) => [
@@ -432,36 +383,7 @@ export function ProfileScreen() {
               <View style={styles.menuTextWrap}>
                 <Text style={styles.menuTitle}>Pesan / Chat</Text>
                 <Text style={styles.menuSub}>
-                  Percakapan dengan penjual atau pembeli toko Anda
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </Pressable>
-
-            <View style={styles.divider} />
-
-            <Pressable
-              onPress={() => navigation.navigate('OrderHistory')}
-              style={({ pressed }) => [
-                styles.menuRow,
-                pressed && styles.rowPressed,
-              ]}
-            >
-              <View style={styles.menuIconBox}>
-                <Ionicons
-                  name="receipt-outline"
-                  size={19}
-                  color={Colors.primary}
-                />
-              </View>
-              <View style={styles.menuTextWrap}>
-                <Text style={styles.menuTitle}>Riwayat Pesanan</Text>
-                <Text style={styles.menuSub}>
-                  Pantau status pembayaran QRIS & Virtual Account
+                  Obrolan dengan penjual atau pembeli toko Anda
                 </Text>
               </View>
               <Ionicons
@@ -490,7 +412,7 @@ export function ProfileScreen() {
               <View style={styles.menuTextWrap}>
                 <Text style={styles.menuTitle}>Chat CS Digimart</Text>
                 <Text style={styles.menuSub}>
-                  Hubungi Customer Service & Super Admin
+                  Bantuan langsung dari tim Super Admin
                 </Text>
               </View>
               <Ionicons
@@ -511,7 +433,7 @@ export function ProfileScreen() {
             >
               <View style={styles.menuIconBox}>
                 <Ionicons
-                  name="megaphone-outline"
+                  name="gift-outline"
                   size={19}
                   color={Colors.primary}
                 />
@@ -520,35 +442,6 @@ export function ProfileScreen() {
                 <Text style={styles.menuTitle}>Program Affiliate</Text>
                 <Text style={styles.menuSub}>
                   Bagikan kode produk & dapatkan komisi otomatis
-                </Text>
-              </View>
-              <Ionicons
-                name="chevron-forward"
-                size={18}
-                color={Colors.textSecondary}
-              />
-            </Pressable>
-
-            <View style={styles.divider} />
-
-            <Pressable
-              onPress={() => navigation.navigate('PrivacyPolicy')}
-              style={({ pressed }) => [
-                styles.menuRow,
-                pressed && styles.rowPressed,
-              ]}
-            >
-              <View style={styles.menuIconBox}>
-                <Ionicons
-                  name="shield-checkmark-outline"
-                  size={19}
-                  color={Colors.primary}
-                />
-              </View>
-              <View style={styles.menuTextWrap}>
-                <Text style={styles.menuTitle}>Kebijakan Privasi</Text>
-                <Text style={styles.menuSub}>
-                  Lihat & bagikan tautan kebijakan privasi Digimart
                 </Text>
               </View>
               <Ionicons
@@ -584,8 +477,37 @@ export function ProfileScreen() {
               <View style={styles.menuTextWrap}>
                 <Text style={styles.menuTitle}>Cek Pembaruan Aplikasi</Text>
                 <Text style={styles.menuSub}>
-                  Versi saat ini: v{AppConfig.currentVersionName} (Build{' '}
+                  Versi v{AppConfig.currentVersionName} (Build{' '}
                   {AppConfig.currentVersionCode})
+                </Text>
+              </View>
+              <Ionicons
+                name="chevron-forward"
+                size={18}
+                color={Colors.textSecondary}
+              />
+            </Pressable>
+
+            <View style={styles.divider} />
+
+            <Pressable
+              onPress={() => navigation.navigate('PrivacyPolicy')}
+              style={({ pressed }) => [
+                styles.menuRow,
+                pressed && styles.rowPressed,
+              ]}
+            >
+              <View style={styles.menuIconBox}>
+                <Ionicons
+                  name="shield-checkmark-outline"
+                  size={19}
+                  color={Colors.primary}
+                />
+              </View>
+              <View style={styles.menuTextWrap}>
+                <Text style={styles.menuTitle}>Kebijakan Privasi</Text>
+                <Text style={styles.menuSub}>
+                  Lihat & bagikan tautan kebijakan privasi
                 </Text>
               </View>
               <Ionicons
@@ -707,6 +629,133 @@ const styles = StyleSheet.create({
     maxWidth: 540,
     alignSelf: 'center',
     gap: Spacing.md,
+  },
+  heroCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: '#1E3A8A',
+    borderRadius: 20,
+    padding: 18,
+    ...Shadows.card,
+  },
+  heroAvatar: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    borderWidth: 2.5,
+    borderColor: 'rgba(255, 255, 255, 0.78)',
+    backgroundColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  heroAvatarFallback: {
+    width: 62,
+    height: 62,
+    borderRadius: 31,
+    backgroundColor: 'rgba(255, 255, 255, 0.22)',
+    borderWidth: 2,
+    borderColor: 'rgba(255, 255, 255, 0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroCameraBadge: {
+    position: 'absolute',
+    right: -2,
+    bottom: -2,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroName: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: '#FFFFFF',
+  },
+  heroEmail: {
+    fontSize: 12.5,
+    color: '#BFDBFE',
+  },
+  heroBadgeRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    marginTop: 4,
+  },
+  heroVerifiedPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(34, 197, 94, 0.2)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radius.pill,
+  },
+  heroVerifiedText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#BBF7D0',
+  },
+  heroRolePill: {
+    backgroundColor: 'rgba(255, 255, 255, 0.16)',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Radius.pill,
+  },
+  heroRoleText: {
+    fontSize: 10.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  buyerGridCard: {
+    flexDirection: 'row',
+    backgroundColor: Colors.background,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingVertical: 12,
+    paddingHorizontal: 6,
+    ...Shadows.soft,
+  },
+  buyerGridItem: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 6,
+    paddingVertical: 4,
+    borderRadius: 12,
+  },
+  buyerGridIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  buyerGridLabel: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  gridBadge: {
+    position: 'absolute',
+    top: -4,
+    right: -4,
+    minWidth: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#EF4444',
+    paddingHorizontal: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1.5,
+    borderColor: '#FFFFFF',
+  },
+  gridBadgeText: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#FFFFFF',
   },
   profileCard: {
     flexDirection: 'row',

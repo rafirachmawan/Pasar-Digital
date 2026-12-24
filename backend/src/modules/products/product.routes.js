@@ -116,4 +116,24 @@ export function registerProductRoutes(router) {
       throw err;
     }
   });
+
+  router.post('/api/products/:id/reviews/:reviewId/reply', async ({ req, params, body, res }) => {
+    const user = await requireAuth(req, res);
+    if (!user) return;
+    try {
+      const updated = await productService.replyReview(
+        user.id,
+        params.id,
+        params.reviewId,
+        body?.reply
+      );
+      sendSuccess(res, 200, 'Balasan ulasan berhasil dikirim', updated);
+    } catch (err) {
+      if (err instanceof ServiceError) {
+        sendError(res, err.statusCode, err.message, err.errorCode);
+        return;
+      }
+      throw err;
+    }
+  });
 }

@@ -19,6 +19,7 @@ export interface ChatMessageItem {
   buyer_id: string;
   sender_role: 'BUYER' | 'SELLER';
   message: string;
+  image_url?: string | null;
   created_at: string;
 }
 
@@ -41,6 +42,6 @@ export const chatApi = {
 
   sendMessage: (
     storeId: string,
-    payload: { message: string; buyer_id?: string }
+    payload: { message: string; buyer_id?: string; image_base64?: string }
   ) => apiPost<ChatMessageItem>(`/chats/${storeId}/send`, payload),
 };

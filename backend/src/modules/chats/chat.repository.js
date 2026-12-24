@@ -33,7 +33,7 @@ export const chatRepository = {
 
   async findMessages(storeId, buyerId) {
     const res = await dbQuery(
-      `SELECT id, store_id, buyer_id, sender_role, message, created_at
+      `SELECT id, store_id, buyer_id, sender_role, message, image_url, created_at
        FROM store_messages
        WHERE store_id = $1 AND buyer_id = $2
        ORDER BY created_at ASC`,
@@ -42,12 +42,12 @@ export const chatRepository = {
     return res.rows;
   },
 
-  async insertMessage({ id, storeId, buyerId, senderRole, message }) {
+  async insertMessage({ id, storeId, buyerId, senderRole, message, imageUrl = null }) {
     const res = await dbQuery(
-      `INSERT INTO store_messages (id, store_id, buyer_id, sender_role, message)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, store_id, buyer_id, sender_role, message, created_at`,
-      [id, storeId, buyerId, senderRole, message]
+      `INSERT INTO store_messages (id, store_id, buyer_id, sender_role, message, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6)
+       RETURNING id, store_id, buyer_id, sender_role, message, image_url, created_at`,
+      [id, storeId, buyerId, senderRole, message, imageUrl]
     );
     return res.rows[0];
   },

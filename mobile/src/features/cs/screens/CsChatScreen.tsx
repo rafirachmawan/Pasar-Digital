@@ -3,7 +3,9 @@ import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   StyleSheet,
@@ -12,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { formatShortDate } from '../../../core/utils/formatters';
@@ -20,6 +23,11 @@ import { CsMessage, csApi } from '../api/csApi';
 export function CsChatScreen() {
   const [messages, setMessages] = useState<CsMessage[]>([]);
   const [draft, setDraft] = useState('');
+  const [attachedImage, setAttachedImage] = useState<{
+    uri: string;
+    base64: string;
+  } | null>(null);
+  const [previewModalUrl, setPreviewModalUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const listRef = useRef<FlatList<CsMessage>>(null);
@@ -49,14 +57,28 @@ export function CsChatScreen() {
     return () => clearInterval(timer);
   }, [loadMessages]);
 
+  const handlePickImage = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.7,
+      base64: true,
+    });
+    if (res.canceled || !res.assets?.[0]?.base64) return;
+    setAttachedImage({
+      uri: res.assets[0].uri,
+      base64: res.assets[0].base64,
+    });
+  };
+
   const handleSend = async () => {
     const clean = draft.trim();
-    if (!clean || isSending) return;
+    if ((!clean && !attachedImage) || isSending) return;
     setIsSending(true);
     try {
-      const created = await csApi.sendMessage(clean);
+      const created = await csApi.sendMessage(clean, attachedImage?.base64);
       setMessages((prev) => [...prev, created]);
       setDraft('');
+      setAttachedImage(null);
       setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80);
     } catch (err) {
       Alert.alert(
@@ -125,6 +147,23 @@ export function CsChatScreen() {
                   {!isUser ? (
                     <Text style={styles.senderTag}>CS Super Admin</Text>
                   ) : null}
+                  {item.image_url ? (
+                    <Pressable
+                      onPress={() => setPreviewModalUrl(item.image_url || null)}
+                      style={{ marginBottom: 6 }}
+                    >
+                      <Image
+                        source={{ uri: item.image_url }}
+                        style={{
+                          width: 210,
+                          height: 180,
+                          borderRadius: 12,
+                          backgroundColor: '#E2E8F0',
+                        }}
+                        resizeMode="cover"
+                      />
+                    </Pressable>
+                  ) : null}
                   <Text
                     style={[
                       styles.bubbleText,
@@ -147,7 +186,47 @@ export function CsChatScreen() {
           />
         )}
 
+        {attachedImage ? (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: 10,
+              paddingHorizontal: 14,
+              paddingVertical: 8,
+              backgroundColor: Colors.surface,
+              borderTopWidth: 1,
+              borderTopColor: Colors.border,
+            }}
+          >
+            <Image
+              source={{ uri: attachedImage.uri }}
+              style={{ width: 48, height: 48, borderRadius: 10 }}
+              resizeMode="cover"
+            />
+            <Text style={{ flex: 1, fontSize: 12, color: Colors.textSecondary }}>
+              Lampiran gambar siap dikirim
+            </Text>
+            <Pressable onPress={() => setAttachedImage(null)} hitSlop={8}>
+              <Ionicons name="close-circle" size={20} color={Colors.error} />
+            </Pressable>
+          </View>
+        ) : null}
+
         <View style={styles.inputBar}>
+          <Pressable
+            onPress={() => void handlePickImage()}
+            style={{
+              width: 38,
+              height: 38,
+              borderRadius: 19,
+              backgroundColor: Colors.primaryLight,
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            <Ionicons name="image-outline" size={20} color={Colors.primary} />
+          </Pressable>
           <TextInput
             value={draft}
             onChangeText={setDraft}
@@ -158,10 +237,10 @@ export function CsChatScreen() {
           />
           <Pressable
             onPress={() => void handleSend()}
-            disabled={isSending || !draft.trim()}
+            disabled={isSending || (!draft.trim() && !attachedImage)}
             style={({ pressed }) => [
               styles.sendBtn,
-              (!draft.trim() || isSending) && styles.sendBtnDisabled,
+              (!draft.trim() && !attachedImage || isSending) && styles.sendBtnDisabled,
               pressed && { opacity: 0.85 },
             ]}
           >
@@ -173,6 +252,34 @@ export function CsChatScreen() {
           </Pressable>
         </View>
       </KeyboardAvoidingView>
+
+      <Modal
+        visible={Boolean(previewModalUrl)}
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        animationType="fade"
+        onRequestClose={() => setPreviewModalUrl(null)}
+      >
+        <Pressable
+          onPress={() => setPreviewModalUrl(null)}
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(2, 6, 23, 0.92)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          {previewModalUrl ? (
+            <Image
+              source={{ uri: previewModalUrl }}
+              style={{ width: '100%', height: '80%' }}
+              resizeMode="contain"
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }

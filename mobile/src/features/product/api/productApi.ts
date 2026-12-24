@@ -45,6 +45,9 @@ export interface ProductReview {
   user_avatar: string | null;
   rating: number;
   comment: string;
+  photo_urls?: string[];
+  seller_reply?: string | null;
+  seller_replied_at?: string | null;
   created_at: string;
 }
 
@@ -102,6 +105,11 @@ export const productApi = {
 
   submitReview: (
     productId: string,
-    payload: { rating: number; comment: string }
+    payload: { rating: number; comment: string; photo_base64_list?: string[] }
   ) => apiPost<ProductReview>(`/products/${productId}/reviews`, payload),
+
+  replyReview: (productId: string, reviewId: string, reply: string) =>
+    apiPost<ProductReview>(`/products/${productId}/reviews/${reviewId}/reply`, {
+      reply,
+    }),
 };

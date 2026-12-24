@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import {
   Alert,
   FlatList,
+  Image,
   Modal,
   Pressable,
   RefreshControl,
@@ -13,6 +14,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { FormatBadge } from '../../../core/components/FormatBadge';
 import {
@@ -23,7 +25,19 @@ import {
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 import { formatRupiah, formatShortDate } from '../../../core/utils/formatters';
 import { RootStackParamList } from '../../../navigation/RootNavigator';
+import {
+  DateFilterModal,
+  DateFilterValue,
+  getDateFilterLabel,
+  matchesDateFilter,
+} from '../../store/components/DateFilterModal';
 import { BuyerOrderItem, OrderDisputeItem, ordersApi } from '../api/ordersApi';
+
+const EMPTY_DATE_FILTER: DateFilterValue = {
+  preset: 'ALL',
+  startDate: null,
+  endDate: null,
+};
 
 const DISPUTE_REASONS = [
   'File rusak / tidak bisa dibuka',
@@ -40,6 +54,9 @@ export function OrderHistoryScreen() {
   const [disputeReason, setDisputeReason] = useState(DISPUTE_REASONS[0]);
   const [disputeDesc, setDisputeDesc] = useState('');
   const [isSubmittingDispute, setIsSubmittingDispute] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'PENDING' | 'PAID' | 'FAILED'>('ALL');
+  const [dateFilter, setDateFilter] = useState<DateFilterValue>(EMPTY_DATE_FILTER);
+  const [showDateModal, setShowDateModal] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -117,12 +134,28 @@ export function OrderHistoryScreen() {
     );
   }
 
+  const ordersByDate = orders.filter((o) =>
+    matchesDateFilter(o.paid_at || o.created_at, dateFilter)
+  );
+  const filteredOrders = ordersByDate.filter((o) => {
+    if (statusFilter === 'ALL') return true;
+    if (statusFilter === 'PAID') return o.status === 'PAID';
+    if (statusFilter === 'PENDING') return o.status === 'PENDING';
+    return (
+      o.status === 'EXPIRED' ||
+      o.status === 'CANCELLED' ||
+      o.status === 'REFUNDED'
+    );
+  });
+  const isDateFiltered = dateFilter.preset !== 'ALL';
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['bottom']}>
       <FlatList
-        data={orders}
+        data={filteredOrders}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
             refreshing={isRefreshing}
@@ -130,11 +163,87 @@ export function OrderHistoryScreen() {
             tintColor={Colors.primary}
           />
         }
+        ListHeaderComponent={
+          <View style={styles.filterBar}>
+            {(
+              [
+                { id: 'ALL', label: `Semua (${ordersByDate.length})` },
+                {
+                  id: 'PENDING',
+                  label: `Belum Bayar (${ordersByDate.filter((o) => o.status === 'PENDING').length})`,
+                },
+                {
+                  id: 'PAID',
+                  label: `Lunas (${ordersByDate.filter((o) => o.status === 'PAID').length})`,
+                },
+                {
+                  id: 'FAILED',
+                  label: `Batal (${ordersByDate.filter((o) => o.status !== 'PAID' && o.status !== 'PENDING').length})`,
+                },
+              ] as const
+            ).map((chip) => {
+              const active = statusFilter === chip.id;
+              return (
+                <Pressable
+                  key={chip.id}
+                  onPress={() => setStatusFilter(chip.id)}
+                  style={[styles.filterChip, active && styles.filterChipActive]}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      active && styles.filterChipTextActive,
+                    ]}
+                  >
+                    {chip.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+
+            <Pressable
+              onPress={() => setShowDateModal(true)}
+              style={[
+                styles.dateFilterBtn,
+                isDateFiltered && styles.dateFilterBtnActive,
+              ]}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={13}
+                color={isDateFiltered ? '#FFFFFF' : Colors.primary}
+              />
+              <Text
+                style={[
+                  styles.dateFilterText,
+                  isDateFiltered && styles.dateFilterTextActive,
+                ]}
+              >
+                {getDateFilterLabel(dateFilter)}
+              </Text>
+              {isDateFiltered ? (
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation();
+                    setDateFilter(EMPTY_DATE_FILTER);
+                  }}
+                  hitSlop={6}
+                >
+                  <Ionicons name="close-circle" size={13} color="#FFFFFF" />
+                </Pressable>
+              ) : null}
+            </Pressable>
+          </View>
+        }
         ListEmptyComponent={
           <AppEmptyView
             iconName="receipt-outline"
             title="Belum ada pesanan"
-            subtitle="Transaksi pembelian produk digital Anda akan tercatat di sini."
+            subtitle={
+              statusFilter !== 'ALL' || isDateFiltered
+                ? 'Tidak ada pesanan yang cocok dengan filter ini.'
+                : 'Transaksi pembelian produk digital Anda akan tercatat di sini.'
+            }
           />
         }
         renderItem={({ item }) => {
@@ -145,16 +254,23 @@ export function OrderHistoryScreen() {
             item.status === 'CANCELLED' ||
             item.status === 'REFUNDED';
           const dispute = disputeMap[item.id];
+          const statusLabel = isPaid
+            ? 'LUNAS'
+            : isPending
+            ? 'BELUM BAYAR'
+            : item.status;
           const pillStyle = isPaid
             ? styles.statusPaid
             : isFailed
             ? { backgroundColor: Colors.errorSurface }
             : styles.statusPending;
           const pillColor = isPaid
-            ? Colors.success
+            ? '#15803D'
             : isFailed
             ? Colors.error
-            : Colors.warning;
+            : '#B45309';
+          const thumbUrl = item.preview_urls?.[0] || null;
+
           return (
             <Pressable
               onPress={() => {
@@ -166,25 +282,89 @@ export function OrderHistoryScreen() {
                   productId: item.product_id,
                 });
               }}
-              style={styles.card}
+              style={({ pressed }) => [styles.card, pressed && styles.cardPressed]}
             >
-              <View style={styles.topRow}>
-                <FormatBadge format={item.file_format} />
+              {/* Store & Status Header */}
+              <View style={styles.cardHeader}>
+                <View style={styles.storeRow}>
+                  <Ionicons
+                    name="storefront-outline"
+                    size={14}
+                    color={Colors.textSecondary}
+                  />
+                  <Text style={styles.storeName} numberOfLines={1}>
+                    {item.store_name}
+                  </Text>
+                </View>
                 <View style={[styles.statusPill, pillStyle]}>
                   <Text style={[styles.statusText, { color: pillColor }]}>
-                    {item.status}
+                    {statusLabel}
                   </Text>
                 </View>
               </View>
 
-              <Text style={styles.title} numberOfLines={2}>
-                {item.product_title}
-              </Text>
-              <Text style={styles.meta}>
-                {item.store_name} • {item.payment_method} •{' '}
-                {formatShortDate(item.created_at)}
-              </Text>
-              <Text style={styles.amount}>{formatRupiah(item.amount)}</Text>
+              {/* Product Row with Thumbnail */}
+              <View style={styles.productRow}>
+                {thumbUrl ? (
+                  <Image
+                    source={{ uri: thumbUrl }}
+                    style={styles.thumb}
+                    resizeMode="cover"
+                  />
+                ) : (
+                  <View style={[styles.thumb, styles.thumbFallback]}>
+                    <Ionicons
+                      name="document-text-outline"
+                      size={22}
+                      color={Colors.primary}
+                    />
+                  </View>
+                )}
+                <View style={styles.productBody}>
+                  <Text style={styles.title} numberOfLines={2}>
+                    {item.product_title}
+                  </Text>
+                  <View style={styles.metaRow}>
+                    <FormatBadge format={item.file_format} />
+                    <Text style={styles.meta} numberOfLines={1}>
+                      {item.payment_method} • {formatShortDate(item.created_at)}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.cardDivider} />
+
+              {/* Footer: Total & CTA */}
+              <View style={styles.cardFooter}>
+                <View>
+                  <Text style={styles.totalLabel}>Total Pembayaran</Text>
+                  <Text style={styles.amount}>{formatRupiah(item.amount)}</Text>
+                </View>
+
+                {isPending ? (
+                  <Pressable
+                    onPress={() =>
+                      navigation.navigate('Checkout', { orderId: item.id })
+                    }
+                    style={styles.payNowBtn}
+                  >
+                    <Text style={styles.payNowText}>Bayar Sekarang</Text>
+                  </Pressable>
+                ) : isPaid && !dispute ? (
+                  <Pressable
+                    onPress={() => {
+                      setDisputeReason(DISPUTE_REASONS[0]);
+                      setDisputeDesc('');
+                      setDisputeOrder(item);
+                    }}
+                    style={styles.disputeBtn}
+                  >
+                    <Text style={styles.disputeBtnText}>Ajukan Komplain</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+
               {dispute ? (
                 <View style={styles.disputeInfo}>
                   <Text style={styles.disputeInfoText}>
@@ -196,23 +376,17 @@ export function OrderHistoryScreen() {
                     </Text>
                   ) : null}
                 </View>
-              ) : isPaid ? (
-                <View style={styles.cardActions}>
-                  <Pressable
-                    onPress={() => {
-                      setDisputeReason(DISPUTE_REASONS[0]);
-                      setDisputeDesc('');
-                      setDisputeOrder(item);
-                    }}
-                    style={styles.disputeBtn}
-                  >
-                    <Text style={styles.disputeBtnText}>Ajukan Komplain</Text>
-                  </Pressable>
-                </View>
               ) : null}
             </Pressable>
           );
         }}
+      />
+
+      <DateFilterModal
+        visible={showDateModal}
+        value={dateFilter}
+        onClose={() => setShowDateModal(false)}
+        onApply={setDateFilter}
       />
 
       <Modal
@@ -220,6 +394,7 @@ export function OrderHistoryScreen() {
         transparent
         animationType="slide"
         statusBarTranslucent
+        navigationBarTranslucent
         onRequestClose={() => setDisputeOrder(null)}
       >
         <View style={styles.modalBackdrop}>
@@ -299,14 +474,139 @@ const styles = StyleSheet.create({
     padding: Spacing.lg,
     gap: Spacing.md,
   },
+  filterBar: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 7,
+    marginBottom: 4,
+  },
+  filterChip: {
+    paddingHorizontal: 11,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: Colors.surface,
+  },
+  filterChipActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primaryLight,
+  },
+  filterChipText: {
+    fontSize: 11.5,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+  },
+  filterChipTextActive: {
+    color: Colors.primaryDark,
+    fontWeight: '700',
+  },
+  dateFilterBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+    borderColor: '#BFDBFE',
+    backgroundColor: Colors.primaryLight,
+  },
+  dateFilterBtnActive: {
+    borderColor: Colors.primary,
+    backgroundColor: Colors.primary,
+  },
+  dateFilterText: {
+    fontSize: 11.5,
+    fontWeight: '700',
+    color: Colors.primaryDark,
+  },
+  dateFilterTextActive: {
+    color: '#FFFFFF',
+  },
   card: {
     backgroundColor: Colors.surface,
     borderRadius: 16,
     borderWidth: 1,
-    borderColor: '#F1F5F9',
-    padding: Spacing.md,
-    gap: Spacing.xs,
+    borderColor: '#E2E8F0',
+    padding: 14,
+    gap: 10,
     ...Shadows.soft,
+  },
+  cardPressed: {
+    opacity: 0.88,
+  },
+  cardHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
+  storeRow: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+  },
+  storeName: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: Colors.textPrimary,
+  },
+  productRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  thumb: {
+    width: 60,
+    height: 60,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+  },
+  thumbFallback: {
+    backgroundColor: Colors.primaryLight,
+    borderColor: '#DBEAFE',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  productBody: {
+    flex: 1,
+    gap: 5,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+  },
+  cardDivider: {
+    height: 1,
+    backgroundColor: '#F1F5F9',
+  },
+  cardFooter: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
+  totalLabel: {
+    fontSize: 10.5,
+    color: Colors.textSecondary,
+    fontWeight: '500',
+  },
+  payNowBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: Radius.pill,
+    backgroundColor: Colors.primary,
+    ...Shadows.button,
+  },
+  payNowText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#FFFFFF',
   },
   topRow: {
     flexDirection: 'row',

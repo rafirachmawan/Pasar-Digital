@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -14,6 +15,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { AppButton } from '../../../core/components/AppButton';
 import { FormatBadge } from '../../../core/components/FormatBadge';
@@ -43,6 +45,13 @@ export function ProductDetailScreen({ route, navigation }: Props) {
   const [reviews, setReviews] = useState<ProductReview[]>([]);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
+  const [reviewPhotos, setReviewPhotos] = useState<
+    Array<{ uri: string; base64: string }>
+  >([]);
+  const [replyingReviewId, setReplyingReviewId] = useState<string | null>(null);
+  const [sellerReplyDraft, setSellerReplyDraft] = useState('');
+  const [isSendingReply, setIsSendingReply] = useState(false);
+  const [zoomPhotoUrl, setZoomPhotoUrl] = useState<string | null>(null);
   const [isSubmittingReview, setIsSubmittingReview] = useState(false);
   const [isOwned, setIsOwned] = useState(false);
   const [myAffiliateCode, setMyAffiliateCode] = useState<string | null>(null);
@@ -542,6 +551,70 @@ export function ProductDetailScreen({ route, navigation }: Props) {
                   multiline
                   style={styles.reviewInput}
                 />
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  {reviewPhotos.map((p, i) => (
+                    <View key={`rp-${i}`} style={{ position: 'relative' }}>
+                      <Image
+                        source={{ uri: p.uri }}
+                        style={{ width: 58, height: 58, borderRadius: 10 }}
+                        resizeMode="cover"
+                      />
+                      <Pressable
+                        onPress={() =>
+                          setReviewPhotos((prev) => prev.filter((_, idx) => idx !== i))
+                        }
+                        style={{
+                          position: 'absolute',
+                          top: -5,
+                          right: -5,
+                          width: 18,
+                          height: 18,
+                          borderRadius: 9,
+                          backgroundColor: Colors.error,
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        <Ionicons name="close" size={11} color="#FFFFFF" />
+                      </Pressable>
+                    </View>
+                  ))}
+                  {reviewPhotos.length < 3 ? (
+                    <Pressable
+                      onPress={async () => {
+                        const res = await ImagePicker.launchImageLibraryAsync({
+                          mediaTypes: ['images'],
+                          allowsMultipleSelection: true,
+                          selectionLimit: 3 - reviewPhotos.length,
+                          quality: 0.7,
+                          base64: true,
+                        });
+                        if (res.canceled) return;
+                        const added = res.assets
+                          .filter((a) => Boolean(a.base64))
+                          .map((a) => ({ uri: a.uri, base64: a.base64! }));
+                        setReviewPhotos((prev) => [...prev, ...added].slice(0, 3));
+                      }}
+                      style={{
+                        width: 58,
+                        height: 58,
+                        borderRadius: 10,
+                        borderWidth: 1.5,
+                        borderStyle: 'dashed',
+                        borderColor: Colors.primary,
+                        backgroundColor: Colors.primaryLight,
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 2,
+                      }}
+                    >
+                      <Ionicons name="camera-outline" size={18} color={Colors.primary} />
+                      <Text style={{ fontSize: 9, fontWeight: '700', color: Colors.primaryDark }}>
+                        Foto
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
                 <AppButton
                   label="Kirim Ulasan"
                   iconName="send-outline"
@@ -552,8 +625,10 @@ export function ProductDetailScreen({ route, navigation }: Props) {
                       await productApi.submitReview(product.id, {
                         rating: reviewRating,
                         comment: reviewComment.trim(),
+                        photo_base64_list: reviewPhotos.map((p) => p.base64),
                       });
                       setReviewComment('');
+                      setReviewPhotos([]);
                       await loadDetail();
                     } catch (err) {
                       Alert.alert(
@@ -585,15 +660,199 @@ export function ProductDetailScreen({ route, navigation }: Props) {
                   {rev.comment ? (
                     <Text style={styles.reviewComment}>{rev.comment}</Text>
                   ) : null}
+                  {rev.photo_urls && rev.photo_urls.length > 0 ? (
+                    <ScrollView
+                      horizontal
+                      showsHorizontalScrollIndicator={false}
+                      contentContainerStyle={{ gap: 8, marginTop: 6 }}
+                    >
+                      {rev.photo_urls.map((url, pIdx) => (
+                        <Pressable
+                          key={`${rev.id}-p-${pIdx}`}
+                          onPress={() => setZoomPhotoUrl(url)}
+                        >
+                          <Image
+                            source={{ uri: url }}
+                            style={{
+                              width: 72,
+                              height: 72,
+                              borderRadius: 10,
+                              backgroundColor: '#F1F5F9',
+                            }}
+                            resizeMode="cover"
+                          />
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  ) : null}
                   <Text style={styles.reviewDate}>
                     {formatShortDate(rev.created_at)}
                   </Text>
+
+                  {rev.seller_reply ? (
+                    <View
+                      style={{
+                        marginTop: 8,
+                        backgroundColor: '#F8FAFC',
+                        borderLeftWidth: 3,
+                        borderLeftColor: Colors.primary,
+                        borderRadius: 8,
+                        padding: 10,
+                        gap: 2,
+                      }}
+                    >
+                      <Text
+                        style={{
+                          fontSize: 11,
+                          fontWeight: '700',
+                          color: Colors.primaryDark,
+                        }}
+                      >
+                        Balasan Penjual
+                      </Text>
+                      <Text style={{ fontSize: 12.5, color: Colors.textPrimary }}>
+                        {rev.seller_reply}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {isOwnProduct ? (
+                    replyingReviewId === rev.id ? (
+                      <View style={{ marginTop: 8, gap: 6 }}>
+                        <TextInput
+                          value={sellerReplyDraft}
+                          onChangeText={setSellerReplyDraft}
+                          placeholder="Tulis balasan untuk pembeli..."
+                          placeholderTextColor={Colors.textSecondary}
+                          style={[styles.reviewInput, { minHeight: 54 }]}
+                          multiline
+                        />
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                          <Pressable
+                            onPress={() => {
+                              setReplyingReviewId(null);
+                              setSellerReplyDraft('');
+                            }}
+                            style={{
+                              paddingHorizontal: 12,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              borderWidth: 1,
+                              borderColor: Colors.border,
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, color: Colors.textSecondary }}>
+                              Batal
+                            </Text>
+                          </Pressable>
+                          <Pressable
+                            disabled={isSendingReply || !sellerReplyDraft.trim()}
+                            onPress={async () => {
+                              setIsSendingReply(true);
+                              try {
+                                await productApi.replyReview(
+                                  product.id,
+                                  rev.id,
+                                  sellerReplyDraft.trim()
+                                );
+                                setReplyingReviewId(null);
+                                setSellerReplyDraft('');
+                                await loadDetail();
+                              } catch (err) {
+                                Alert.alert(
+                                  'Gagal Membalas',
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Terjadi kesalahan'
+                                );
+                              } finally {
+                                setIsSendingReply(false);
+                              }
+                            }}
+                            style={{
+                              paddingHorizontal: 14,
+                              paddingVertical: 6,
+                              borderRadius: 8,
+                              backgroundColor: Colors.primary,
+                            }}
+                          >
+                            <Text
+                              style={{
+                                fontSize: 12,
+                                fontWeight: '700',
+                                color: '#FFFFFF',
+                              }}
+                            >
+                              {isSendingReply ? 'Mengirim...' : 'Kirim Balasan'}
+                            </Text>
+                          </Pressable>
+                        </View>
+                      </View>
+                    ) : (
+                      <Pressable
+                        onPress={() => {
+                          setReplyingReviewId(rev.id);
+                          setSellerReplyDraft(rev.seller_reply || '');
+                        }}
+                        style={{
+                          marginTop: 6,
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                          gap: 4,
+                          alignSelf: 'flex-start',
+                        }}
+                      >
+                        <Ionicons
+                          name="chatbubble-ellipses-outline"
+                          size={13}
+                          color={Colors.primary}
+                        />
+                        <Text
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: '700',
+                            color: Colors.primary,
+                          }}
+                        >
+                          {rev.seller_reply ? 'Edit Balasan' : 'Balas Ulasan'}
+                        </Text>
+                      </Pressable>
+                    )
+                  ) : null}
                 </View>
               ))
             )}
           </View>
         </View>
       </ScrollView>
+
+      <Modal
+        visible={Boolean(zoomPhotoUrl)}
+        transparent
+        statusBarTranslucent
+        navigationBarTranslucent
+        animationType="fade"
+        onRequestClose={() => setZoomPhotoUrl(null)}
+      >
+        <Pressable
+          onPress={() => setZoomPhotoUrl(null)}
+          style={{
+            flex: 1,
+            backgroundColor: 'rgba(2, 6, 23, 0.92)',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: 20,
+          }}
+        >
+          {zoomPhotoUrl ? (
+            <Image
+              source={{ uri: zoomPhotoUrl }}
+              style={{ width: '100%', height: '80%' }}
+              resizeMode="contain"
+            />
+          ) : null}
+        </Pressable>
+      </Modal>
 
       {/* Bottom Action Bar */}
       <View style={styles.bottomBar}>

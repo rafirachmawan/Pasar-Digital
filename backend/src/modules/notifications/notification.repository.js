@@ -1,4 +1,5 @@
 import { query as dbQuery } from '../../core/db.js';
+import { sendPushToUser } from './push_sender.js';
 
 export const notificationRepository = {
   async create({ userId, title, body, type = 'INFO' }) {
@@ -9,7 +10,31 @@ export const notificationRepository = {
        RETURNING id, user_id, title, body, type, is_read, created_at`,
       [id, userId, title, body, type]
     );
-    return res.rows[0];
+    const created = res.rows[0];
+    // Fire-and-forget real push notification outside the app
+    void sendPushToUser(userId, { title, body, data: { type, notificationId: id } });
+    return created;
+  },
+
+  async savePushToken(userId, token, platform = 'android') {
+    await dbQuery(
+      `INSERT INTO push_tokens (user_id, token, platform, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (token)
+       DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, updated_at = NOW()`,
+      [userId, token, platform]
+    );
+  },
+
+  async deletePushToken(userId, token) {
+    if (token) {
+      await dbQuery(
+        'DELETE FROM push_tokens WHERE user_id = $1 AND token = $2',
+        [userId, token]
+      );
+    } else {
+      await dbQuery('DELETE FROM push_tokens WHERE user_id = $1', [userId]);
+    }
   },
 
   async findByUserId(userId) {

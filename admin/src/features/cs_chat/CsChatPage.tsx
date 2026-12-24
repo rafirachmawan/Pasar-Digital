@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Headphones, Send, Store, User } from 'lucide-react';
+import { Headphones, Image as ImageIcon, Send, Store, User, X } from 'lucide-react';
 import {
   EmptyState,
   ErrorState,
@@ -14,10 +14,13 @@ export function CsChatPage() {
   const [messages, setMessages] = useState<CsMessageItem[]>([]);
   const [filterMode, setFilterMode] = useState<'ALL' | 'STORES'>('ALL');
   const [replyText, setReplyText] = useState('');
+  const [replyImage, setReplyImage] = useState<string | null>(null);
+  const [previewImg, setPreviewImg] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadThreads = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
@@ -76,14 +79,36 @@ export function CsChatPage() {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages.length]);
 
+  const handlePickImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      alert('Ukuran gambar maksimal 4MB');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        setReplyImage(reader.result);
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const handleSendReply = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedUserId || !replyText.trim() || isSending) return;
+    if (!selectedUserId || (!replyText.trim() && !replyImage) || isSending) return;
     setIsSending(true);
     try {
-      const created = await csChatApi.reply(selectedUserId, replyText.trim());
+      const created = await csChatApi.reply(
+        selectedUserId,
+        replyText.trim(),
+        replyImage || undefined
+      );
       setMessages((prev) => [...prev, created]);
       setReplyText('');
+      setReplyImage(null);
       void loadThreads(true);
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Gagal mengirim balasan CS');
@@ -282,6 +307,22 @@ export function CsChatPage() {
                           padding: '10px 14px',
                         }}
                       >
+                        {msg.image_url ? (
+                          <img
+                            src={msg.image_url}
+                            alt="Lampiran"
+                            onClick={() => setPreviewImg(msg.image_url || null)}
+                            style={{
+                              maxWidth: 220,
+                              maxHeight: 220,
+                              borderRadius: 10,
+                              marginBottom: 6,
+                              display: 'block',
+                              cursor: 'pointer',
+                              objectFit: 'cover',
+                            }}
+                          />
+                        ) : null}
                         <div style={{ fontSize: 13, lineHeight: 1.45 }}>{msg.message}</div>
                         <div
                           style={{
@@ -300,6 +341,36 @@ export function CsChatPage() {
                   <div ref={messagesEndRef} />
                 </div>
 
+                {replyImage ? (
+                  <div
+                    style={{
+                      padding: '8px 14px',
+                      borderTop: '1px solid #E2E8F0',
+                      background: '#F8FAFC',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <img
+                      src={replyImage}
+                      alt="Preview"
+                      style={{ width: 52, height: 52, borderRadius: 8, objectFit: 'cover' }}
+                    />
+                    <span style={{ fontSize: 12, color: '#475569', flex: 1 }}>
+                      Lampiran gambar siap dikirim
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-outline"
+                      style={{ padding: '4px 8px' }}
+                      onClick={() => setReplyImage(null)}
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                ) : null}
+
                 <form
                   onSubmit={handleSendReply}
                   style={{
@@ -308,8 +379,25 @@ export function CsChatPage() {
                     display: 'flex',
                     gap: 10,
                     background: '#F8FAFC',
+                    alignItems: 'center',
                   }}
                 >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    style={{ display: 'none' }}
+                    onChange={handlePickImage}
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => fileInputRef.current?.click()}
+                    title="Kirim Gambar"
+                    style={{ padding: '9px 11px' }}
+                  >
+                    <ImageIcon size={16} />
+                  </button>
                   <input
                     className="input"
                     value={replyText}
@@ -320,7 +408,7 @@ export function CsChatPage() {
                   <button
                     type="submit"
                     className="btn btn-primary"
-                    disabled={isSending || !replyText.trim()}
+                    disabled={isSending || (!replyText.trim() && !replyImage)}
                   >
                     <Send size={15} />
                     {isSending ? 'Mengirim...' : 'Balas'}
@@ -331,6 +419,29 @@ export function CsChatPage() {
           </div>
         </div>
       )}
+
+      {previewImg ? (
+        <div
+          onClick={() => setPreviewImg(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.8)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 999,
+            padding: 24,
+            cursor: 'pointer',
+          }}
+        >
+          <img
+            src={previewImg}
+            alt="Preview Lampiran"
+            style={{ maxWidth: '90vw', maxHeight: '85vh', borderRadius: 12 }}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

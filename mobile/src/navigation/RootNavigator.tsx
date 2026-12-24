@@ -3,6 +3,10 @@ import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { AppConfig } from '../core/config/appConfig';
+import {
+  registerForPushNotificationsAsync,
+  unregisterPushTokenAsync,
+} from '../core/notifications/pushNotifications';
 import { BrandSplashScreen } from '../core/components/BrandSplashScreen';
 import { Colors } from '../core/theme';
 import {
@@ -123,8 +127,10 @@ export function RootNavigator() {
   useEffect(() => {
     if (user) {
       void useWishlistStore.getState().loadWishlist();
+      void registerForPushNotificationsAsync().catch(() => {});
     } else {
       useWishlistStore.getState().clearWishlist();
+      void unregisterPushTokenAsync().catch(() => {});
     }
   }, [user]);
 

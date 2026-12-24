@@ -35,6 +35,8 @@ import {
   getDateFilterLabel,
   matchesDateFilter,
 } from '../components/DateFilterModal';
+import { FlashSaleRequestModal } from '../components/FlashSaleRequestModal';
+import { SalesAnalyticsCard } from '../components/SalesAnalyticsCard';
 
 const PAGE_SIZE = 6;
 const EMPTY_DATE_FILTER: DateFilterValue = {
@@ -57,6 +59,7 @@ export function SellerDashboardScreen() {
   const [salesFilter, setSalesFilter] = useState<'ALL' | 'PAID' | 'PENDING'>('ALL');
   const [dateFilter, setDateFilter] = useState<DateFilterValue>(EMPTY_DATE_FILTER);
   const [showDateModal, setShowDateModal] = useState(false);
+  const [showFlashSaleModal, setShowFlashSaleModal] = useState(false);
   const [visibleCatalogCount, setVisibleCatalogCount] = useState(PAGE_SIZE);
   const [visibleSalesCount, setVisibleSalesCount] = useState(PAGE_SIZE);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -226,9 +229,7 @@ export function SellerDashboardScreen() {
                   </Pressable>
                   <View style={styles.storeTextWrap}>
                     <Text style={styles.storeName}>{store?.name ?? 'Toko Saya'}</Text>
-                    <Text style={styles.balanceLabel}>
-                      Saldo Aktif • Komisi Platform 0%
-                    </Text>
+                    <Text style={styles.balanceLabel}>Saldo Aktif</Text>
                   </View>
                 </View>
                 <View style={styles.promoPillRow}>
@@ -286,27 +287,52 @@ export function SellerDashboardScreen() {
               </View>
             </View>
 
-            {/* 3-Column Mini Stats */}
-            <View style={styles.statsRow}>
-              <View style={styles.statBox}>
+            {/* Unified Stats Strip */}
+            <View style={styles.statsStrip}>
+              <View style={styles.statCell}>
                 <Text style={styles.statValue}>{data?.total_products ?? 0}</Text>
                 <Text style={styles.statLabel}>Produk</Text>
               </View>
-              <View style={styles.statBox}>
+              <View style={styles.statDivider} />
+              <View style={styles.statCell}>
                 <Text style={styles.statValue}>{data?.total_sales ?? 0}</Text>
                 <Text style={styles.statLabel}>Terjual</Text>
               </View>
-              <View style={styles.statBox}>
+              <View style={styles.statDivider} />
+              <View style={styles.statCell}>
                 <Text style={styles.statValue}>{data?.active_promos ?? 0}</Text>
                 <Text style={styles.statLabel}>Promo</Text>
               </View>
             </View>
 
-            <AppButton
-              label="Unggah Produk Digital Baru"
-              iconName="add-circle-outline"
-              onPress={() => navigation.navigate('UploadProduct')}
-            />
+            {/* Compact 2-Column Action Bar */}
+            <View style={styles.actionRow}>
+              <Pressable
+                onPress={() => navigation.navigate('UploadProduct')}
+                style={({ pressed }) => [
+                  styles.primaryActionBtn,
+                  pressed && styles.rowPressed,
+                ]}
+              >
+                <Ionicons name="add-circle" size={18} color="#FFFFFF" />
+                <Text style={styles.primaryActionText}>Unggah Produk</Text>
+              </Pressable>
+
+              {products.length > 0 ? (
+                <Pressable
+                  onPress={() => setShowFlashSaleModal(true)}
+                  style={({ pressed }) => [
+                    styles.flashActionBtn,
+                    pressed && styles.rowPressed,
+                  ]}
+                >
+                  <Ionicons name="flash" size={16} color="#EA580C" />
+                  <Text style={styles.flashActionText}>Ajukan Flash Sale</Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            <SalesAnalyticsCard />
 
             {/* Segmented Tab Switcher */}
             <View style={styles.tabSwitchWrap}>
@@ -624,6 +650,12 @@ export function SellerDashboardScreen() {
           setVisibleSalesCount(PAGE_SIZE);
         }}
       />
+
+      <FlashSaleRequestModal
+        visible={showFlashSaleModal}
+        products={products}
+        onClose={() => setShowFlashSaleModal(false)}
+      />
     </SafeAreaView>
   );
 }
@@ -755,6 +787,63 @@ const styles = StyleSheet.create({
   quickBtnBlueText: {
     ...Typography.captionBold,
     color: '#FFFFFF',
+  },
+  statsStrip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: Colors.surface,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    paddingVertical: 12,
+    ...Shadows.soft,
+  },
+  statCell: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
+  },
+  statDivider: {
+    width: 1,
+    height: 28,
+    backgroundColor: '#E2E8F0',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 10,
+  },
+  primaryActionBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: Colors.primary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    ...Shadows.button,
+  },
+  primaryActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
+  flashActionBtn: {
+    flex: 1,
+    height: 44,
+    borderRadius: 14,
+    backgroundColor: '#FFF7ED',
+    borderWidth: 1,
+    borderColor: '#FDBA74',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 5,
+  },
+  flashActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#C2410C',
   },
   statsRow: {
     flexDirection: 'row',

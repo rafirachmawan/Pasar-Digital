@@ -472,7 +472,16 @@ export const productService = {
   },
 
   async listReviews(productId) {
-    return productRepository.findReviewsByProductId(productId);
+    const rows = await productRepository.findReviewsByProductId(productId);
+    return Promise.all(
+      rows.map(async (r) => ({
+        ...r,
+        user_avatar: await refreshPublicImageUrl(r.user_avatar),
+        photo_urls: await refreshPublicImageUrls(
+          Array.isArray(r.photo_urls) ? r.photo_urls : []
+        ),
+      }))
+    );
   },
 
   async submitReview(userId, productId, body) {
@@ -490,6 +499,20 @@ export const productService = {
       throw new ServiceError(400, 'Rating harus antara 1 sampai 5', 'VALIDATION_ERROR');
     }
 
+    const rawPhotos = Array.isArray(body?.photo_base64_list)
+      ? body.photo_base64_list.slice(0, 3)
+      : [];
+    const photoUrls = [];
+    for (let i = 0; i < rawPhotos.length; i += 1) {
+      const cleanB64 = String(rawPhotos[i] || '')
+        .replace(/^data:image\/\w+;base64,/, '')
+        .trim();
+      if (!cleanB64) continue;
+      const key = `reviews/${productId}_${userId}_${Date.now()}_${i}.jpg`;
+      await uploadObject(key, Buffer.from(cleanB64, 'base64'), 'image/jpeg');
+      photoUrls.push(await getSignedDownloadUrl(key, 604800));
+    }
+
     const comment = String(body?.comment || '').trim();
     return productRepository.upsertReview({
       id: `rev_${Date.now()}`,
@@ -497,7 +520,39 @@ export const productService = {
       userId,
       rating: Math.round(rating),
       comment,
+      photoUrls,
     });
+  },
+
+  async replyReview(userId, productId, reviewId, replyText) {
+    const cleanReply = String(replyText || '').trim();
+    if (!cleanReply) {
+      throw new ServiceError(400, 'Balasan ulasan tidak boleh kosong', 'VALIDATION_ERROR');
+    }
+    const review = await productRepository.findReviewById(reviewId);
+    if (!review || review.product_id !== productId) {
+      throw new ServiceError(404, 'Ulasan tidak ditemukan', 'REVIEW_NOT_FOUND');
+    }
+    if (review.seller_user_id !== userId) {
+      throw new ServiceError(
+        403,
+        'Hanya pemilik toko yang dapat membalas ulasan ini',
+        'FORBIDDEN'
+      );
+    }
+
+    const updated = await productRepository.replyToReview(reviewId, cleanReply);
+
+    await notificationRepository
+      .create({
+        userId: review.user_id,
+        title: `Balasan ulasan dari ${review.store_name}`,
+        body: `Pada "${review.product_title}": ${cleanReply.slice(0, 100)}`,
+        type: 'REVIEW_REPLY',
+      })
+      .catch(() => {});
+
+    return updated;
   },
 
   async extractStoryContent(userId, body) {
