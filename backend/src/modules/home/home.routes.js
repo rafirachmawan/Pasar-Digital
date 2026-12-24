@@ -1,4 +1,8 @@
 import { sendSuccess } from '../../core/response.js';
+import {
+  refreshPublicImageUrl,
+  refreshPublicImageUrls,
+} from '../../core/storage.js';
 import { homeRepository } from './home.repository.js';
 
 export function registerHomeRoutes(router) {
@@ -15,10 +19,26 @@ export function registerHomeRoutes(router) {
       homeRepository.searchProducts({ search, category, sort, limit, offset }),
     ]);
 
+    const [refreshedBanners, refreshedProducts] = await Promise.all([
+      Promise.all(
+        banners.map(async (b) => ({
+          ...b,
+          banner_url: await refreshPublicImageUrl(b.banner_url),
+        }))
+      ),
+      Promise.all(
+        productPage.items.map(async (p) => ({
+          ...p,
+          store_logo: await refreshPublicImageUrl(p.store_logo),
+          preview_urls: await refreshPublicImageUrls(p.preview_urls),
+        }))
+      ),
+    ]);
+
     sendSuccess(res, 200, 'Data beranda berhasil diambil', {
-      banners,
+      banners: refreshedBanners,
       categories,
-      products: productPage.items,
+      products: refreshedProducts,
       pagination: {
         limit: productPage.limit,
         offset: productPage.offset,

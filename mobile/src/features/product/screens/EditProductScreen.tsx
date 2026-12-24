@@ -224,11 +224,7 @@ export function EditProductScreen({ route, navigation }: Props) {
         });
         const fileRes = await fetch(replacementFile.uri);
         const blob = await fileRes.blob();
-        const uploadTarget = presign.upload_url.replace(
-          'http://localhost:3000',
-          AppConfig.baseUrl.replace(/\/api\/?$/, '')
-        );
-        const uploadRes = await fetch(uploadTarget, {
+        const uploadRes = await fetch(presign.upload_url, {
           method: presign.method || 'PUT',
           headers: presign.headers || { 'Content-Type': mime },
           body: blob,

@@ -1,3 +1,7 @@
+import {
+  refreshPublicImageUrl,
+  refreshPublicImageUrls,
+} from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
 import { storeRepository } from './store.repository.js';
 
@@ -15,18 +19,23 @@ export const storeService = {
     ]);
 
     const totalSales = sales.filter((s) => s.status === 'PAID').length;
+    const freshLogo = await refreshPublicImageUrl(store.logo_url);
+    const freshProducts = await Promise.all(
+      products.map(async (p) => ({
+        ...p,
+        store_name: store.name,
+        store_logo: freshLogo,
+        preview_urls: await refreshPublicImageUrls(p.preview_urls),
+      }))
+    );
 
     return {
-      store,
+      store: { ...store, logo_url: freshLogo },
       total_products: products.length,
       active_promos: activePromos,
       total_sales: totalSales,
       sales,
-      products: products.map((p) => ({
-        ...p,
-        store_name: store.name,
-        store_logo: store.logo_url,
-      })),
+      products: freshProducts,
     };
   },
 
@@ -40,17 +49,24 @@ export const storeService = {
       storeRepository.findProductsByStoreId(store.id, true),
       storeRepository.getFollowerStats(store.id, viewerUserId),
     ]);
+    const freshLogo = await refreshPublicImageUrl(store.logo_url);
+    const freshProducts = await Promise.all(
+      products.map(async (p) => ({
+        ...p,
+        store_name: store.name,
+        store_logo: freshLogo,
+        preview_urls: await refreshPublicImageUrls(p.preview_urls),
+      }))
+    );
+
     return {
       store: {
         ...store,
+        logo_url: freshLogo,
         follower_count: followerStats.follower_count,
         is_following: followerStats.is_following,
       },
-      products: products.map((p) => ({
-        ...p,
-        store_name: store.name,
-        store_logo: store.logo_url,
-      })),
+      products: freshProducts,
     };
   },
 

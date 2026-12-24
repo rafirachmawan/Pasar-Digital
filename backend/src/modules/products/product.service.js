@@ -1,6 +1,8 @@
 import {
   getSignedDownloadUrl,
   getSignedUploadUrl,
+  refreshPublicImageUrl,
+  refreshPublicImageUrls,
   uploadObject,
 } from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
@@ -14,7 +16,14 @@ import { productRepository } from './product.repository.js';
 
 export const productService = {
   async list(storeId) {
-    return productRepository.findAll(storeId);
+    const rows = await productRepository.findAll(storeId);
+    return Promise.all(
+      rows.map(async (r) => ({
+        ...r,
+        store_logo: await refreshPublicImageUrl(r.store_logo),
+        preview_urls: await refreshPublicImageUrls(r.preview_urls),
+      }))
+    );
   },
 
   async getDetail(productId) {
@@ -22,11 +31,15 @@ export const productService = {
     if (!row) {
       throw new ServiceError(404, 'Produk tidak ditemukan', 'PRODUCT_NOT_FOUND');
     }
+    const [freshStoreLogo, freshPreviewUrls] = await Promise.all([
+      refreshPublicImageUrl(row.store_logo),
+      refreshPublicImageUrls(row.preview_urls),
+    ]);
     return {
       id: row.id,
       store_id: row.store_id,
       store_name: row.store_name,
-      store_logo: row.store_logo,
+      store_logo: freshStoreLogo,
       category_id: row.category_id,
       category_name: row.category_name || row.category_id,
       title: row.title,
@@ -36,7 +49,7 @@ export const productService = {
       file_format: row.file_format,
       file_size_mb: row.file_size_mb,
       file_key: row.file_key,
-      preview_urls: row.preview_urls,
+      preview_urls: freshPreviewUrls,
       is_active: row.is_active,
       affiliate_enabled: Boolean(row.affiliate_enabled),
       affiliate_commission_pct: Number(row.affiliate_commission_pct || 0),
@@ -49,7 +62,7 @@ export const productService = {
         id: row.store_id,
         name: row.store_name,
         slug: row.store_slug,
-        logo_url: row.store_logo,
+        logo_url: freshStoreLogo,
       },
     };
   },
@@ -211,7 +224,11 @@ export const productService = {
         ? String(story_content).trim()
         : null;
 
-    if (!finalStoryContent && (formatUpper === 'STORYBOOK' || formatUpper === 'PDF')) {
+    const isStorybookCategory =
+      String(category_id || '').toLowerCase() === 'storybook' ||
+      formatUpper === 'STORYBOOK';
+
+    if (!finalStoryContent && isStorybookCategory && (formatUpper === 'PDF' || formatUpper === 'STORYBOOK')) {
       try {
         let pdfBuf = null;
         if (!providedFileKey && file_base64) {
@@ -354,10 +371,17 @@ export const productService = {
         ? String(body.story_content).trim()
         : null;
 
+    const nextCatLower = String(
+      body?.category_id !== undefined ? body.category_id : existing.category_id
+    ).toLowerCase();
+    const isStorybookUpdate =
+      nextCatLower === 'storybook' || nextFileFormat === 'STORYBOOK';
+
     if (
       nextFileKey &&
       !nextStoryContent &&
-      (nextFileFormat === 'STORYBOOK' || nextFileFormat === 'PDF')
+      isStorybookUpdate &&
+      (nextFileFormat === 'PDF' || nextFileFormat === 'STORYBOOK')
     ) {
       try {
         const dlUrl = await getSignedDownloadUrl(nextFileKey, 120);

@@ -1,6 +1,10 @@
 import { signJwt } from '../../core/auth_middleware.js';
 import { hashPassword, verifyPassword } from '../../core/password.js';
-import { getSignedDownloadUrl, uploadObject } from '../../core/storage.js';
+import {
+  getSignedDownloadUrl,
+  refreshPublicImageUrl,
+  uploadObject,
+} from '../../core/storage.js';
 import { authRepository } from './auth.repository.js';
 
 export class ServiceError extends Error {
@@ -154,9 +158,13 @@ export const authService = {
   },
 
   async getProfile(user) {
-    const storeId = await authRepository.findStoreIdByUserId(user.id);
+    const [storeId, avatarUrl] = await Promise.all([
+      authRepository.findStoreIdByUserId(user.id),
+      refreshPublicImageUrl(user.avatar_url),
+    ]);
     return {
       ...user,
+      avatar_url: avatarUrl,
       has_store: Boolean(storeId),
       store_id: storeId,
     };
