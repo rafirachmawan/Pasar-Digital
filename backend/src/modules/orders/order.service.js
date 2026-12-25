@@ -1,4 +1,4 @@
-import { withTransaction } from '../../core/db.js';
+import { query as dbQuery, withTransaction } from '../../core/db.js';
 import {
   calculateGatewayFee,
   chargeMidtrans,
@@ -73,6 +73,18 @@ async function settleGroupOrOrderAtomic(groupIdOrOrderId) {
       await client.query(
         'UPDATE stores SET balance = balance + $1 WHERE id = $2',
         [sellerNetAmount, order.store_id]
+      );
+
+      // Update active Flash Sale quota & auto-end when sold out
+      await client.query(
+        `UPDATE flash_sales
+         SET sold_count = sold_count + 1,
+             status = CASE WHEN sold_count + 1 >= quota THEN 'ENDED' ELSE status END
+         WHERE product_id = $1
+           AND status = 'APPROVED'
+           AND end_at > NOW()
+           AND sold_count < quota`,
+        [order.product_id]
       );
 
       await client.query(
@@ -226,7 +238,21 @@ export const orderService = {
           'ALREADY_OWNED'
         );
       }
-      products.push(product);
+      const flashRes = await dbQuery(
+        `SELECT flash_price
+         FROM flash_sales
+         WHERE product_id = $1
+           AND status = 'APPROVED'
+           AND end_at > NOW()
+           AND sold_count < quota
+         ORDER BY end_at ASC
+         LIMIT 1`,
+        [product.id]
+      );
+      const effectivePrice = flashRes.rows[0]
+        ? Number(flashRes.rows[0].flash_price)
+        : Number(product.price);
+      products.push({ ...product, price: effectivePrice });
     }
 
     const method = payment_method === 'VA' ? 'VA' : 'QRIS';

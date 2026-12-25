@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { apiGet } from '../../../core/network/apiClient';
 import { Colors, Radius, Shadows } from '../../../core/theme';
@@ -34,11 +35,13 @@ export function FlashSaleSection({ onPressProduct }: Props) {
   const [items, setItems] = useState<ActiveFlashSale[]>([]);
   const [nowMs, setNowMs] = useState(Date.now());
 
-  useEffect(() => {
-    apiGet<ActiveFlashSale[]>('/flash-sales/active')
-      .then((res) => setItems(Array.isArray(res) ? res : []))
-      .catch(() => {});
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      apiGet<ActiveFlashSale[]>('/flash-sales/active')
+        .then((res) => setItems(Array.isArray(res) ? res : []))
+        .catch(() => {});
+    }, [])
+  );
 
   useEffect(() => {
     if (items.length === 0) return;

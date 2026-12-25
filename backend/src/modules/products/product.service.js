@@ -1,3 +1,4 @@
+import { query as dbQuery } from '../../core/db.js';
 import {
   getSignedDownloadUrl,
   getSignedUploadUrl,
@@ -31,10 +32,30 @@ export const productService = {
     if (!row) {
       throw new ServiceError(404, 'Produk tidak ditemukan', 'PRODUCT_NOT_FOUND');
     }
-    const [freshStoreLogo, freshPreviewUrls] = await Promise.all([
+    const [freshStoreLogo, freshPreviewUrls, flashRes] = await Promise.all([
       refreshPublicImageUrl(row.store_logo),
       refreshPublicImageUrls(row.preview_urls),
+      dbQuery(
+        `SELECT id, original_price, flash_price, quota, sold_count, end_at
+         FROM flash_sales
+         WHERE product_id = $1
+           AND status = 'APPROVED'
+           AND end_at > NOW()
+           AND sold_count < quota
+         ORDER BY end_at ASC
+         LIMIT 1`,
+        [row.id]
+      ),
     ]);
+    const activeFlash = flashRes.rows[0] || null;
+    const effectivePrice = activeFlash
+      ? Number(activeFlash.flash_price)
+      : Number(row.price);
+    const effectiveOriginal = activeFlash
+      ? Number(activeFlash.original_price)
+      : row.original_price
+      ? Number(row.original_price)
+      : null;
     return {
       id: row.id,
       store_id: row.store_id,
@@ -44,8 +65,18 @@ export const productService = {
       category_name: row.category_name || row.category_id,
       title: row.title,
       description: row.description,
-      price: row.price,
-      original_price: row.original_price ? Number(row.original_price) : null,
+      price: effectivePrice,
+      original_price: effectiveOriginal,
+      flash_sale: activeFlash
+        ? {
+            id: activeFlash.id,
+            original_price: Number(activeFlash.original_price),
+            flash_price: Number(activeFlash.flash_price),
+            quota: Number(activeFlash.quota),
+            sold_count: Number(activeFlash.sold_count),
+            end_at: activeFlash.end_at,
+          }
+        : null,
       file_format: row.file_format,
       file_size_mb: row.file_size_mb,
       file_key: row.file_key,

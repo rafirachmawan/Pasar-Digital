@@ -11,8 +11,8 @@ export const notificationRepository = {
       [id, userId, title, body, type]
     );
     const created = res.rows[0];
-    // Fire-and-forget real push notification outside the app
-    void sendPushToUser(userId, { title, body, data: { type, notificationId: id } });
+    // Await push send so Vercel Serverless does not terminate before delivery
+    await sendPushToUser(userId, { title, body, data: { type, notificationId: id } }).catch(() => {});
     return created;
   },
 

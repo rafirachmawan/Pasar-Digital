@@ -5,6 +5,10 @@ import {
 } from '../../core/midtrans.js';
 import { hashPassword } from '../../core/password.js';
 import { uploadObject } from '../../core/storage.js';
+import {
+  refreshPublicImageUrl,
+  refreshPublicImageUrls,
+} from '../../core/storage.js';
 import { ServiceError } from '../auth/auth.service.js';
 import { disputeRepository } from '../disputes/dispute.repository.js';
 import { notificationRepository } from '../notifications/notification.repository.js';
@@ -36,7 +40,21 @@ export const adminService = {
   },
 
   async listStores() {
-    return adminRepository.findAllStoresWithProducts();
+    const stores = await adminRepository.findAllStoresWithProducts();
+    return Promise.all(
+      stores.map(async (s) => ({
+        ...s,
+        logo_url: await refreshPublicImageUrl(s.logo_url),
+        products: Array.isArray(s.products)
+          ? await Promise.all(
+              s.products.map(async (p) => ({
+                ...p,
+                preview_urls: await refreshPublicImageUrls(p.preview_urls),
+              }))
+            )
+          : s.products,
+      }))
+    );
   },
 
   async resetStoreOwnerPassword(storeId, rawPassword) {
@@ -183,7 +201,13 @@ export const adminService = {
   },
 
   async listProducts() {
-    return adminRepository.findAllProductsForModeration();
+    const rows = await adminRepository.findAllProductsForModeration();
+    return Promise.all(
+      rows.map(async (p) => ({
+        ...p,
+        preview_urls: await refreshPublicImageUrls(p.preview_urls),
+      }))
+    );
   },
 
   async toggleProduct(id) {
@@ -199,7 +223,13 @@ export const adminService = {
   },
 
   async listPrioritySubscriptions() {
-    return adminRepository.findAllPrioritySubscriptions();
+    const rows = await adminRepository.findAllPrioritySubscriptions();
+    return Promise.all(
+      rows.map(async (sub) => ({
+        ...sub,
+        banner_url: await refreshPublicImageUrl(sub.banner_url),
+      }))
+    );
   },
 
   async togglePrioritySubscription(id) {
