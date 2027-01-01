@@ -14,7 +14,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { AppConfig } from '../../../core/config/appConfig';
 import { Colors, Radius, Shadows, Spacing, Typography } from '../../../core/theme';
 
-const PUBLIC_FALLBACK_URL = 'https://pasar-digital-gules.vercel.app/privacy-policy';
+const PUBLIC_FALLBACK_URL = 'https://149-41-205-226.nip.io/privacy-policy';
 
 export function getPrivacyPolicyUrl(): string {
   const base = String(AppConfig.baseUrl || '').replace(/\/api\/?$/, '');

@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
  * Konfigurasi terpusat aplikasi.
  * Untuk HP fisik, set EXPO_PUBLIC_API_URL=http://<IP_LAPTOP>:3000/api
  */
-const PRODUCTION_API_URL = 'https://pasar-digital-gules.vercel.app/api';
+const PRODUCTION_API_URL = 'https://149-41-205-226.nip.io/api';
 
 const defaultBaseUrl = __DEV__
   ? Platform.OS === 'android'
